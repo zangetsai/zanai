@@ -5,7 +5,7 @@
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.0.0--web-blue)](CHANGELOG.md)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-zanai.pages.dev-2dd4a7?logo=cloudflare&logoColor=white)](https://zanai.pages.dev)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-zangetsai.github.io%2Fzanai-2dd4a7?logo=github&logoColor=white)](https://zangetsai.github.io/zanai/)
 
 **ZanAi** — полнофункциональный веб-сайт в духе вашего приложения **ZanCode**: тот же тёмно-бирюзовый интерфейс с анимированным орбом, потоками ответов, Markdown и шифрованием ключей — но работающий **прямо в браузере**, идеально адаптированный под iPhone.
 
@@ -13,6 +13,8 @@
 - 🔐 API-ключи шифруются мастер-паролем (AES-GCM) и хранятся **только в вашем браузере**.
 - 🌐 Облачный релей (Cloudflare Worker) для OpenAI/Claude из браузера — обход CORS.
 - 📱 Работает офлайн после установки как PWA, данные синхронизируются через iCloud.
+
+> 🌐 **Живой сайт:** [zangetsai.github.io/zanai](https://zangetsai.github.io/zanai/) — открйте на iPhone и добавьте на «Домой» (Safari → «Поделиться» → «На экран "Домой"»).
 
 ---
 
