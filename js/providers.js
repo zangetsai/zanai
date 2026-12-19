@@ -4,17 +4,22 @@
   const Z = window.Zan;
   const esc = Z.esc;
 
+  // direct: true — провайдер отдаёт CORS-заголовки и доступен из России:
+  // работает прямо из браузера iPhone БЕЗ облачного релея.
   const PRESETS = [
+    { key: 'openrouter', label: 'OpenRouter', type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: '', hint: 'sk-or-…', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4.5', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'], direct: true },
+    { key: 'deepseek', label: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hint: 'sk-…', models: ['deepseek-chat', 'deepseek-reasoner'], direct: true },
+    { key: 'mistral', label: 'Mistral', type: 'openai', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', hint: '…', models: ['mistral-large-latest', 'mistral-small-latest', 'open-mistral-nemo'], direct: true },
     { key: 'openai', label: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', hint: 'sk-…', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'o4-mini'] },
     { key: 'anthropic', label: 'Anthropic (Claude)', type: 'anthropic', baseUrl: 'https://api.anthropic.com', model: '', hint: 'sk-ant-…', models: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-3-5-haiku-latest'] },
     { key: 'gemini', label: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: '', hint: 'AIza…', models: ['gemini-2.5-flash', 'gemini-2.5-pro'] },
-    { key: 'openrouter', label: 'OpenRouter', type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: '', hint: 'sk-or-…', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4.5', 'google/gemini-2.5-flash'] },
     { key: 'nvidia', label: 'NVIDIA', type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', model: '', hint: 'nvapi-…', models: ['nemotron-3-ultra', 'nemotron-4-ultra', 'llama-3.1-nemotron-70b-instruct', 'llama-3.3-nemotron-super-49b-v1'] },
-    { key: 'deepseek', label: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', hint: 'sk-…', models: ['deepseek-chat', 'deepseek-reasoner'] },
     { key: 'ollama', label: 'Ollama (локально)', type: 'openai', baseUrl: 'http://localhost:11434/v1', model: '', hint: 'ключ не нужен', models: [] },
     { key: 'lmstudio', label: 'LM Studio (локально)', type: 'openai', baseUrl: 'http://localhost:1234/v1', model: '', hint: 'ключ не нужен', models: [] },
     { key: 'custom', label: 'Свой OpenAI-совместимый', type: 'openai', baseUrl: '', model: '', hint: 'ключ или пусто для localhost', models: [] }
   ];
+  // Пометить пресеты, которые работают без релея, в быстрой стартовой строке
+  const PRESET_BADGE = (p) => (p.direct ? ' <span class="chip ok" style="margin-left:6px;padding:1px 7px;font-size:10.5px">без релея</span>' : '');
   const TYPE_LABEL = { openai: 'OpenAI-совместимый', anthropic: 'Anthropic Messages API', gemini: 'Google Gemini API' };
   const TYPE_ICO = { openai: 'sparkles', anthropic: 'brain', gemini: 'layers' };
 
@@ -70,10 +75,10 @@
     const relayToken = String(Z.settings().relayToken || '').trim();
     const isWeb = true; // веб-версия
     if (isWeb) {
-      html += '<div class="form-card"><h4>' + Z.icon('globe') + ' Облачный релей (бесплатно)</h4>' +
-        '<p class="sec-desc" style="margin-top:6px">OpenAI и Anthropic блокируют запросы из браузера (CORS). ' +
-        'Чтобы пользоваться ими с iPhone, разверните бесплатный Cloudflare Worker из папки <code>worker/</code> этого проекта и вставьте его адрес ниже. ' +
-        'OpenRouter и DeepSeek работают и без релея.</p>' +
+      html += '<div class="form-card"><h4>' + Z.icon('globe') + ' Облачный релей (необязательно)</h4>' +
+        '<p class="sec-desc" style="margin-top:6px"><b>DeepSeek, OpenRouter и Mistral работают без релея</b> — они отдают CORS-заголовки и доступны из России, так что годятся для iPhone сразу. ' +
+        'Релей нужен только для OpenAI, Claude и Gemini — они блокируют запросы из браузера. ' +
+        'Важно: Cloudflare в России недоступен, поэтому для этих провайдеров используйте релей на другом хостинге (или просто выберите провайдера с пометкой «без релея»).</p>' +
         '<div class="field"><label>URL Cloudflare Worker</label><input type="url" id="rlUrl" class="mono" value="' + esc(relayUrl) + '" placeholder="https://zanai-relay.ваш-аккаунт.workers.dev" spellcheck="false"></div>' +
         '<div class="field"><label>Токен (X-Relay-Token) <em>если задан в Worker — необязательно</em></label>' +
         '<input type="password" id="rlToken" class="mono" value="' + esc(relayToken) + '" placeholder="оставьте пустым, если не использовали" autocomplete="off" spellcheck="false"></div>' +
@@ -88,8 +93,9 @@
       const pre = PRESETS[0];
       html += '<div class="form-card"><h4>' + Z.icon('sparkles') + ' Быстрый старт</h4>' +
         '<div class="preset-row"><span class="pr-label">Шаблон</span>' +
-        PRESETS.map((p) => '<button class="preset" data-quick="' + esc(p.key) + '">' + esc(p.label) + '</button>').join('') +
-        '</div><p class="sec-desc" style="margin:0">Нажмите на шаблон — откроется форма с уже заполненными адресом и типом API. Останется вставить ключ и выбрать модель.</p></div>';
+        PRESETS.map((p) => '<button class="preset" data-quick="' + esc(p.key) + '">' + esc(p.label) + PRESET_BADGE(p) + '</button>').join('') +
+        '</div><p class="sec-desc" style="margin:0">Нажмите на шаблон — откроется форма с уже заполненными адресом и типом API. Останется вставить ключ и выбрать модель. ' +
+        'Провайдеры с пометкой <b>«без релея»</b> (OpenRouter, DeepSeek, Mistral) работают прямо из браузера и доступны из России.</p></div>';
     }
 
     if (draft) {
@@ -103,7 +109,7 @@
       (pre.models || []).forEach(addM);
       html += '<div class="form-card" id="pvForm"><h4>' + Z.icon(d.id ? 'edit' : 'plus') + (d.id ? ' Изменить провайдера' : ' Новый провайдер') + '</h4>';
       html += '<div class="preset-row"><span class="pr-label">Шаблон</span>' +
-        PRESETS.map((p) => '<button class="preset' + (p.key === d.preset ? ' active' : '') + '" data-preset="' + esc(p.key) + '">' + esc(p.label) + '</button>').join('') + '</div>';
+        PRESETS.map((p) => '<button class="preset' + (p.key === d.preset ? ' active' : '') + '" data-preset="' + esc(p.key) + '">' + esc(p.label) + PRESET_BADGE(p) + '</button>').join('') + '</div>';
       html += '<div class="form-grid">';
       html += '<div class="field"><label>Название</label><input type="text" id="pvName" value="' + esc(d.name) + '" placeholder="Например, OpenAI — рабочий"></div>';
       html += '<div class="field"><label>Тип API</label><select id="pvType">' +
