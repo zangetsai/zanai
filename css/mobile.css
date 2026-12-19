@@ -1,0 +1,295 @@
+/* ==========================================================================
+   ZanAi Mobile / Safari Adaptive Styles
+   ========================================================================== */
+
+/* Safe area insets for iOS notch / home indicator */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* iOS: никакой подсветки касаний по всему интерфейсу */
+html, body, button, a, .msg, .bubble, .card, .session-item, textarea, input, select, label {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+textarea, input, select { -webkit-user-select: text; user-select: text; }
+
+/* Подсказка добавить на главный экран (Safari → PWA) */
+.install-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 18px auto 0;
+  padding: 12px 14px;
+  max-width: 520px;
+  text-align: left;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(45, 212, 167, 0.16), rgba(45, 212, 167, 0.05));
+  border: 1px solid rgba(45, 212, 167, 0.3);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+  color: var(--text, #e6f4ef);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.install-hint > svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--green-bright, #2dd4a7); margin-top: 2px; }
+.install-hint .ih-body { min-width: 0; }
+.install-hint .ih-body b { display: block; margin-bottom: 2px; font-size: 14px; }
+.install-hint .ih-body span { opacity: 0.78; }
+.install-hint .ih-close {
+  margin-left: auto; margin-top: -4px;
+  background: rgba(3, 10, 8, 0.4);
+  border: none; color: var(--muted, rgba(230, 244, 239, 0.6));
+  width: 28px; height: 28px; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+}
+.install-hint .ih-close:active { transform: scale(0.92); }
+
+/* Prevent zoom on input focus (iOS Safari) */
+@media screen and (max-width: 768px) {
+  html { font-size: 16px; }
+}
+
+/* Hide desktop-only window controls on mobile */
+.mobile-hidden { display: none !important; }
+
+/* ==========================================================================
+   Stage / Welcome Screen — Mobile
+   ========================================================================== */
+@media (max-width: 768px) {
+  .stage {
+    padding: calc(var(--safe-top) + 1rem) calc(var(--safe-right) + 1rem)
+           calc(var(--safe-bottom) + 1rem) calc(var(--safe-left) + 1rem);
+    min-height: 100dvh; /* dynamic viewport height */
+  }
+
+  .orb-stage {
+    scale: 0.85;
+    transform-origin: center top;
+  }
+
+  .orb-core img { width: 200px; height: 200px; }
+
+  .float-chip {
+    font-size: 0.75rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .code-card {
+    margin-top: 1rem;
+    font-size: 0.7rem;
+    max-width: 90vw;
+  }
+}
+
+/* ==========================================================================
+   App Layout — Mobile
+   ========================================================================== */
+@media (max-width: 768px) {
+  .app { display: flex; flex-direction: column; height: 100dvh; }
+
+  /* Sidebar as slide-over drawer */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 100;
+    width: min(320px, 100vw);
+    transform: translateX(-100%);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    border-radius: 0;
+    border-right: 1px solid rgba(106, 242, 207, 0.15);
+    box-shadow: 4px 0 40px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+  }
+  .sidebar.open { transform: translateX(0); }
+
+  .sidebar::before {
+    content: ''; position: fixed; inset: 0; z-index: -1;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0; visibility: hidden; transition: opacity 0.2s;
+  }
+  .sidebar.open::before { opacity: 1; visibility: visible; }
+
+  /* Main area takes full screen */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: calc(var(--safe-bottom) + 0.5rem);
+  }
+
+  /* Topbar compact */
+  .topbar {
+    padding: calc(var(--safe-top) + 0.5rem) 1rem 0.5rem;
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: saturate(1.5) blur(12px);
+  }
+  .tb-title h1 { font-size: 1.1rem; }
+  .tb-meta { font-size: 0.7rem; }
+  .tb-controls { gap: 0.5rem; }
+  .pill-select { font-size: 0.8rem; padding: 0.35rem 0.6rem; }
+  .tb-select-label { display: none; } /* hide labels on mobile */
+
+  /* Chat view */
+  .chat-view { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem;
+    padding-bottom: calc(var(--safe-bottom) + 1rem);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Welcome screen */
+  .welcome { padding: 2rem 1rem; text-align: center; }
+  .welcome h2 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+  .welcome p { font-size: 0.9rem; opacity: 0.7; }
+
+  /* Composer — fixed at bottom, above safe area */
+  .composer-wrap {
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    padding: 0.5rem 1rem calc(var(--safe-bottom) + 0.5rem);
+    background: linear-gradient(to top, rgba(5, 17, 16, 0.95), transparent);
+  }
+  .composer {
+    border-radius: 1.25rem;
+    padding: 0.5rem 0.75rem;
+  }
+  #input {
+    font-size: 1rem; /* prevents zoom on iOS */
+    min-height: 2.5rem;
+    max-height: 150px;
+    line-height: 1.4;
+    padding: 0.5rem 0;
+  }
+  .composer-row { gap: 0.5rem; margin-top: 0.4rem; }
+  .c-btn, .send-btn { width: 44px; height: 44px; } /* 44pt touch target */
+  .send-btn { flex-shrink: 0; }
+
+  /* Modals — full screen on mobile */
+  .modal-panel {
+    margin: 0;
+    border-radius: 0;
+    max-height: 100dvh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-layout, .profile-panel > * { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .settings-tabs {
+    position: sticky; top: 0; z-index: 10;
+    background: inherit;
+    backdrop-filter: saturate(1.5) blur(12px);
+    border-bottom: 1px solid rgba(106, 242, 207, 0.1);
+  }
+
+  /* Messages — larger touch targets */
+  .msg { gap: 0.75rem; }
+  .avatar { width: 36px; height: 36px; flex-shrink: 0; }
+  .msg-content { font-size: 0.95rem; line-height: 1.5; }
+
+  /* Code blocks */
+  .msg-code pre { font-size: 0.75rem; padding: 0.75rem; overflow-x: auto; }
+  .msg-code code { font-size: 0.75rem; }
+
+  /* Settings panels */
+  .card { padding: 1rem; }
+  .card-head { gap: 0.75rem; }
+  .btn { min-height: 44px; padding: 0.75rem 1rem; font-size: 1rem; }
+  .pill-select { min-height: 44px; }
+
+  /* Toasts */
+  .toasts { bottom: calc(var(--safe-bottom) + 1rem); left: 1rem; right: 1rem; }
+  .toast { padding: 1rem 1.25rem; font-size: 0.9rem; border-radius: 0.75rem; }
+
+  /* Slash menu */
+  .slash-menu { left: 1rem; right: 1rem; bottom: calc(100% + 0.5rem); max-height: 50vh; }
+}
+
+/* ==========================================================================
+   Landscape phone adjustments
+   ========================================================================== */
+@media (max-width: 768px) and (orientation: landscape) {
+  .stage { min-height: 100dvh; padding-top: calc(var(--safe-top) + 0.5rem); }
+  .orb-stage { scale: 0.65; }
+  .code-card { display: none; } /* hide code card in landscape to save space */
+  .topbar { padding-top: calc(var(--safe-top) + 0.35rem); }
+  .composer-wrap { padding-bottom: calc(var(--safe-bottom) + 0.35rem); }
+}
+
+/* ==========================================================================
+   Tablet (iPad) — Sidebar visible by default in landscape
+   ========================================================================== */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .sidebar { transform: none; width: 280px; position: relative; box-shadow: none; border-radius: 0 0 0 0; }
+  .sidebar::before { display: none; }
+  .main { padding-left: 0; }
+  .only-collapsed { display: none !important; }
+  .mobile-hidden { display: flex !important; }
+}
+
+/* ==========================================================================
+   Touch-friendly interactions
+   ========================================================================== */
+@media (hover: none) and (pointer: coarse) {
+  .icon-btn, .c-btn, .send-btn, .btn, .pill-select, .sb-nav, .new-chat, .brand {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .icon-btn:active, .c-btn:active, .send-btn:active, .btn:active {
+    transform: scale(0.96);
+    transition: transform 0.05s;
+  }
+  .sidebar { -webkit-overflow-scrolling: touch; }
+}
+
+/* ==========================================================================
+   Input / textarea improvements for mobile
+   ========================================================================== */
+@media (max-width: 768px) {
+  textarea, input, select {
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 0.5rem;
+  }
+  textarea#input {
+    font-family: inherit;
+    resize: none;
+  }
+  /* Hide scrollbar on mobile but keep scrollable */
+  .messages::-webkit-scrollbar { display: none; }
+  .messages { -ms-overflow-style: none; scrollbar-width: none; }
+}
+
+/* ==========================================================================
+   PWA / Standalone mode (when installed from Safari)
+   ========================================================================== */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --safe-top: env(safe-area-inset-top); --safe-bottom: env(safe-area-inset-bottom); }
+  .topbar { padding-top: calc(var(--safe-top) + 0.5rem); }
+  .composer-wrap { padding-bottom: calc(var(--safe-bottom) + 0.5rem); }
+  .stage { padding-top: calc(var(--safe-top) + 1rem); }
+}
+
+/* ==========================================================================
+   Reduced motion
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .orb-ring, .orb-halo, .orb-glow, .float-chip,
+  .modal-panel, .toast, .slash-menu { transition: none !important; animation: none !important; }
+}
+
+/* ==========================================================================
+   High contrast / forced colors (Windows high contrast, etc.)
+   ========================================================================== */
+@media (forced-colors: active) {
+  .glass, .glass-soft, .glass-strong { background: Canvas; border: 1px solid CanvasText; }
+  .brand-logo { border: 1px solid CanvasText; }
+  .orb-ring, .orb-halo, .orb-glow { display: none; }
+}

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ZangetsAi">
+  <defs>
+    <linearGradient id="outer" x1="86" y1="66" x2="430" y2="448" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16a37a"/>
+      <stop offset="0.42" stop-color="#0a644d"/>
+      <stop offset="1" stop-color="#052f26"/>
+    </linearGradient>
+    <linearGradient id="core" x1="174" y1="160" x2="346" y2="356" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1cc194"/>
+      <stop offset="0.5" stop-color="#0a7259"/>
+      <stop offset="1" stop-color="#043528"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0.36" cy="0.3" r="0.78">
+      <stop offset="0" stop-color="#f2fffa"/>
+      <stop offset="0.24" stop-color="#86f8da"/>
+      <stop offset="0.58" stop-color="#21c198"/>
+      <stop offset="0.86" stop-color="#0c7d60"/>
+      <stop offset="1" stop-color="#064b3a"/>
+    </radialGradient>
+    <linearGradient id="orbit" x1="86" y1="340" x2="440" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#23c99c"/>
+      <stop offset="0.4" stop-color="#a9f2da"/>
+      <stop offset="0.68" stop-color="#f5d993"/>
+      <stop offset="1" stop-color="#d6a03e"/>
+    </linearGradient>
+    <radialGradient id="goldOrb" cx="0.34" cy="0.3" r="0.82">
+      <stop offset="0" stop-color="#fff8dd"/>
+      <stop offset="0.3" stop-color="#f4d57f"/>
+      <stop offset="0.68" stop-color="#d5a13b"/>
+      <stop offset="1" stop-color="#865b14"/>
+    </radialGradient>
+    <radialGradient id="smallTeal" cx="0.36" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#f0fffa"/>
+      <stop offset="0.38" stop-color="#8ff7dc"/>
+      <stop offset="0.78" stop-color="#25c79e"/>
+      <stop offset="1" stop-color="#0b7e61"/>
+    </radialGradient>
+    <mask id="ringMask">
+      <rect width="512" height="512" fill="#000"/>
+      <rect x="138" y="138" width="236" height="236" rx="50" transform="rotate(45 256 256)" fill="none" stroke="#fff" stroke-width="72"/>
+      <rect x="-10" y="212" width="150" height="88" fill="#000"/>
+      <rect x="372" y="212" width="150" height="88" fill="#000"/>
+    </mask>
+  </defs>
+
+  <g mask="url(#ringMask)">
+    <rect x="138" y="138" width="236" height="236" rx="50" transform="rotate(45 256 256)" fill="none" stroke="url(#outer)" stroke-width="72"/>
+  </g>
+
+  <rect x="174" y="174" width="164" height="164" rx="44" transform="rotate(45 256 256)" fill="url(#core)"/>
+  <rect x="184" y="184" width="144" height="144" rx="38" transform="rotate(45 256 256)" fill="none" stroke="#5be0bd" stroke-opacity="0.22" stroke-width="2"/>
+
+  <circle cx="256" cy="256" r="59" fill="url(#orb)"/>
+  <ellipse cx="238" cy="233" rx="23" ry="14" transform="rotate(-32 238 233)" fill="#ffffff" opacity="0.3"/>
+
+  <ellipse cx="256" cy="258" rx="212" ry="61" transform="rotate(-22 256 258)" fill="none" stroke="url(#orbit)" stroke-width="15"/>
+  <ellipse cx="256" cy="258" rx="211" ry="60" transform="rotate(-22 256 258)" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="2.5"/>
+
+  <circle cx="447" cy="180" r="27" fill="url(#goldOrb)"/>
+  <circle cx="447" cy="180" r="20" fill="url(#smallTeal)"/>
+  <ellipse cx="440" cy="170" rx="8" ry="5" transform="rotate(-32 440 170)" fill="#ffffff" opacity="0.55"/>
+</svg>

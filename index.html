@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#051110">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ZanAi">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="ios/img/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="167x167" href="ios/img/apple-touch-icon-ipad.png">
+<link rel="apple-touch-icon" sizes="152x152" href="ios/img/apple-touch-icon-ipad-retina.png">
+<link rel="apple-touch-icon" sizes="120x120" href="ios/img/apple-touch-icon-iphone-retina.png">
+<link rel="icon" type="image/svg+xml" href="img/logo.svg">
+
+<!-- iOS PWA Splash Screens -->
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1396x2924.png" media="(device-width: 465px) and (device-height: 974px) and (-webkit-device-pixel-ratio: 3)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1536x2048.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1668x2224.png" media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-1668x2388.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="ios/img/apple-touch-startup-image-2048x2732.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<title>ZanAi</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/stage.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/mobile.css">
+</head>
+<body>
+
+<!-- Фоновая сцена в стиле главной zangetsai.github.io: orb, кольца, логотип, чипы, код-карточка -->
+<div id="stage" class="stage" aria-hidden="true">
+  <div class="orb-stage" id="orbStage">
+    <div class="orb-halo"></div>
+    <div class="orb-glow"></div>
+    <div class="orb-ring orb-ring--outer"></div>
+    <div class="orb-ring orb-ring--mid"></div>
+    <div class="orb-ring orb-ring--inner"></div>
+    <div class="orb-core">
+      <img src="img/logo.svg" alt="" width="300" height="300">
+    </div>
+    <div class="float-chip float-chip--1"><i></i>Агент</div>
+    <div class="float-chip float-chip--2"><i></i>Модели</div>
+    <div class="float-chip float-chip--3"><i></i>Облако</div>
+    <div class="float-chip float-chip--4"><i></i>PWA</div>
+  </div>
+  <div class="code-card">
+    <div class="code-card-head"><span></span><span></span><span></span><em>zanai.js</em></div>
+    <div><span class="c-key">const</span> ai = <span class="c-key">new</span> <span class="c-fn">ZanAi</span>();</div>
+    <div><span class="c-key">const</span> res = <span class="c-key">await</span> ai.<span class="c-fn">chat</span>({</div>
+    <div>&nbsp;&nbsp;model: <span class="c-str">"deepseek-chat"</span>,</div>
+    <div>&nbsp;&nbsp;stream: <span class="c-num">true</span></div>
+    <div>}); <span class="c-mut">// прямо в браузере</span></div>
+  </div>
+  <div class="stage-grid"></div>
+  <div class="stage-vignette"></div>
+</div>
+
+<div class="app" id="app">
+  <!-- Боковая панель -->
+  <aside class="sidebar glass" id="sidebar">
+    <div class="sb-head">
+      <button class="brand" id="btnBrand" type="button" title="ZanAi — открыть вселенную моделей">
+        <img src="img/logo.svg" alt="" class="brand-logo">
+        <span class="brand-text"><b>Zan<span>Ai</span></b><em>облачный ИИ-агент</em></span>
+      </button>
+      <button class="icon-btn" id="btnCollapse" title="Свернуть панель"></button>
+    </div>
+
+    <button class="new-chat" id="btnNewChat" title="Новый чат">
+      <span class="nc-ico" data-ico="plus"></span><span class="nc-label">Новый чат</span>
+    </button>
+
+    <div class="sb-section-title"><span>Чаты</span><button class="link-btn" id="btnNewChatSmall" title="Новый чат">+</button></div>
+    <div class="session-list" id="sessionList"></div>
+
+    <div class="sb-foot">
+      <div class="sb-mcp" id="mcpSummary"></div>
+      <button class="sb-nav" id="btnProfile" title="Профиль: вход и регистрация">
+        <span class="ico" data-ico="user"></span><span class="nav-label">Профиль</span><span class="nav-sub" id="profileNavSub">Войти</span>
+      </button>
+      <button class="sb-nav" id="btnSettings" title="Настройки">
+        <span class="ico" data-ico="sliders"></span><span class="nav-label">Настройки</span>
+      </button>
+      <button class="sb-user" id="sbUser" type="button" title="Открыть профиль">
+        <span class="sb-avatar" id="sbAvatar"><img src="img/logo.svg" alt=""></span>
+        <span class="sb-user-text"><b id="sbUserName">Локальный профиль</b><em id="sbUserSub">Войти или создать аккаунт</em></span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Основная область -->
+  <main class="main">
+    <header class="topbar glass-soft" id="topbar">
+      <button class="icon-btn only-collapsed" id="btnExpand" title="Показать панель"></button>
+      <div class="tb-title">
+        <h1 id="chatTitle">ZanAi</h1>
+        <span class="tb-meta" id="chatMeta">облачный ИИ-агент · работает прямо в браузере</span>
+      </div>
+      <div class="tb-spacer"></div>
+      <div class="tb-controls">
+        <label class="tb-select-wrap" title="Режим работы">
+          <span class="tb-select-label">Режим</span>
+          <select id="modeSelect" class="pill-select">
+            <option value="agent">Агент</option>
+            <option value="plan">План</option>
+            <option value="chat">Чат</option>
+          </select>
+        </label>
+        <label class="tb-select-wrap model" title="Провайдер и модель">
+          <span class="tb-select-label">Модель</span>
+          <select id="modelSelect" class="pill-select"></select>
+        </label>
+        <div class="win-controls mobile-hidden">
+          <button class="win-btn" id="winMin" title="Свернуть"></button>
+          <button class="win-btn" id="winToggle" title="Окно / полный экран"></button>
+          <button class="win-btn close" id="winClose" title="Закрыть ZanAi"></button>
+        </div>
+      </div>
+    </header>
+
+    <section class="chat-view glass" id="chatView">
+      <div class="welcome" id="welcome"></div>
+      <div class="messages" id="messages" hidden></div>
+    </section>
+
+    <footer class="composer-wrap">
+      <div class="composer glass" id="composer">
+        <div class="attach-strip" id="attachStrip" hidden></div>
+        <textarea id="input" rows="1" spellcheck="false" placeholder="Спросите ZanAi…  Enter — отправить, Shift+Enter — новая строка" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        <div class="composer-row">
+          <div class="composer-left">
+            <button class="c-btn" id="btnAttach" title="Прикрепить изображение" aria-label="Прикрепить"></button>
+            <button class="c-btn" id="btnSlash" title="Команды плагинов" aria-label="Команды">/</button>
+            <span class="c-hint" id="composerHint"></span>
+          </div>
+          <div class="composer-right">
+            <span class="ctx-pill" id="ctxPill" hidden></span>
+            <button class="send-btn" id="btnSend" title="Отправить" aria-label="Отправить"></button>
+          </div>
+        </div>
+        <div class="slash-menu" id="slashMenu" hidden></div>
+      </div>
+      <div class="under-composer">ZanAi может ошибаться — проверяйте важную информацию. <a href="https://zangetsai.github.io/" class="site-link">zangetsai.github.io</a></div>
+    </footer>
+  </main>
+</div>
+
+<!-- Настройки -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-backdrop" data-close-settings="1"></div>
+  <div class="modal-panel glass-strong" role="dialog" aria-modal="true" aria-label="Настройки">
+    <div class="settings-head">
+      <div>
+        <span class="kicker">ZanAi · настройки</span>
+        <h2>Подключения и возможности</h2>
+      </div>
+      <button class="icon-btn" data-close-settings="1" title="Закрыть" data-ico="x"></button>
+    </div>
+    <div class="settings-layout">
+      <nav class="settings-tabs" id="settingsTabs">
+        <button data-tab="providers"><span class="ico" data-ico="sparkles"></span><span>Провайдеры</span></button>
+        <button data-tab="mcp"><span class="ico" data-ico="plug"></span><span>MCP-серверы</span><span class="tab-badge" id="tabBadgeMcp"></span></button>
+        <button data-tab="plugins"><span class="ico" data-ico="puzzle"></span><span>Плагины</span><span class="tab-badge" id="tabBadgePlugins"></span></button>
+        <button data-tab="site"><span class="ico" data-ico="globe"></span><span>Сайт и файлы</span></button>
+        <button data-tab="general"><span class="ico" data-ico="sliders"></span><span>Общие</span></button>
+      </nav>
+      <div class="settings-body" id="settingsBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Профиль: вход, регистрация, аккаунт -->
+<div class="modal" id="profileModal" hidden>
+  <div class="modal-backdrop" data-close-profile="1"></div>
+  <div class="profile-panel glass-strong" role="dialog" aria-modal="true" aria-label="Профиль ZanAi">
+    <button class="icon-btn profile-close" data-close-profile="1" title="Закрыть" data-ico="x"></button>
+    <div id="profileBody"></div>
+  </div>
+</div>
+
+<!-- Универсальный диалог (подтверждение / ввод) -->
+<div class="modal" id="dialog" hidden>
+  <div class="modal-backdrop" data-dialog-cancel="1"></div>
+  <div class="dialog-panel glass-strong" role="dialog" aria-modal="true">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgText"></p>
+    <input id="dlgInput" type="text" hidden autocomplete="off">
+    <div class="dlg-actions">
+      <button class="btn ghost" id="dlgCancel">Отмена</button>
+      <button class="btn primary" id="dlgOk">ОК</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<input type="file" id="fileInput" accept="image/*" multiple hidden>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+<script src="js/bridge-zanai.js"></script>
+<script src="js/markdown.js"></script>
+<script src="js/state.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/plugins.js"></script>
+<script src="js/providers.js"></script>
+<script src="js/mcp.js"></script>
+<script src="js/plugins-ui.js"></script>
+<script src="js/site.js"></script>
+<script src="js/general.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

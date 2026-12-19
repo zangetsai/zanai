@@ -1,0 +1,7 @@
+name = "zanai-relay"
+main = "relay-worker.js"
+compatibility_date = "2024-11-01"
+
+# Минимальные права: обращаемся только наружу
+[observability]
+enabled = false

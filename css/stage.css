@@ -1,0 +1,220 @@
+/* ZanCode — фоновая сцена в стиле zangetsai.github.io: orb, кольца, логотип, чипы, код-карточка */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 82% -10%, rgba(27, 160, 122, 0.2), transparent 62%),
+    radial-gradient(900px 520px at 6% 8%, rgba(45, 212, 167, 0.1), transparent 60%),
+    radial-gradient(800px 520px at 50% 110%, rgba(13, 127, 99, 0.16), transparent 65%),
+    linear-gradient(180deg, #050b0a, #030807);
+}
+
+.stage-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(141, 255, 221, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(141, 255, 221, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(ellipse at 62% 46%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 62% 46%, #000 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 60% 48%, transparent 40%, rgba(2, 6, 5, 0.55) 100%);
+  pointer-events: none;
+}
+
+/* Orb — повторяет .orb-stage с сайта, увеличенный и размещённый справа */
+.orb-stage {
+  position: absolute;
+  right: 3vw;
+  top: 47%;
+  width: min(68vh, 52vw, 660px);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  transition: opacity 0.5s ease;
+}
+.stage.no-orb .orb-stage { opacity: 0; }
+
+.orb-halo {
+  position: absolute;
+  width: 128%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(45, 212, 167, 0.12) 60deg, transparent 130deg, rgba(233, 191, 109, 0.08) 200deg, transparent 260deg, rgba(124, 196, 255, 0.09) 320deg, transparent 360deg);
+  filter: blur(46px);
+  animation: spinSlow 60s linear infinite;
+  pointer-events: none;
+}
+
+.orb-glow {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 48%, rgba(45, 212, 167, 0.3), rgba(45, 212, 167, 0.07) 46%, transparent 70%);
+  filter: blur(12px);
+  animation: glowPulse 7s ease-in-out infinite alternate;
+}
+
+.orb-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(141, 255, 221, 0.16);
+  pointer-events: none;
+}
+.orb-ring--outer {
+  inset: 2%;
+  border-style: dashed;
+  animation: spinSlow 34s linear infinite;
+}
+.orb-ring--mid {
+  inset: 13%;
+  border-color: rgba(233, 191, 109, 0.18);
+  animation: spinSlow 24s linear infinite reverse;
+}
+.orb-ring--inner {
+  inset: 24%;
+  border-color: rgba(141, 255, 221, 0.26);
+}
+.orb-ring--inner::before,
+.orb-ring--inner::after {
+  content: "";
+  position: absolute;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 14px var(--green);
+  top: 12%; left: 12%;
+}
+.orb-ring--inner::after {
+  top: auto; left: auto; bottom: 12%; right: 12%;
+  background: var(--gold); box-shadow: 0 0 14px var(--gold);
+}
+
+.orb-core {
+  position: relative;
+  width: 54%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 34%;
+  background: radial-gradient(circle at 35% 28%, rgba(45, 212, 167, 0.2), rgba(8, 21, 18, 0.72) 62%);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 0 70px rgba(45, 212, 167, 0.18), inset 0 0 50px rgba(45, 212, 167, 0.08);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: floatY 6.5s ease-in-out infinite;
+}
+.orb-core img {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  filter: drop-shadow(0 18px 32px rgba(0, 0, 0, 0.45));
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.orb-stage.is-tracking .orb-core img { transition: none; }
+
+/* Плавающие чипы как на главной сайта */
+.float-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(10, 24, 20, 0.84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-soft);
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+  animation: floatChip 7s ease-in-out infinite;
+  pointer-events: none;
+}
+.float-chip i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 10px var(--green);
+}
+.float-chip--1 { top: 9%; left: 0; animation-delay: -1s; }
+.float-chip--2 { top: 22%; right: -3%; animation-delay: -2.6s; }
+.float-chip--3 { bottom: 20%; left: 2%; animation-delay: -4.1s; }
+.float-chip--3 i { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.float-chip--4 { bottom: 10%; right: 0; animation-delay: -3.2s; }
+.float-chip--4 i { background: var(--blue); box-shadow: 0 0 10px var(--blue); }
+
+/* Код-карточка с сайта — видна за стеклом композера */
+.code-card {
+  position: absolute;
+  right: 3vw;
+  bottom: 24px;
+  width: 306px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: rgba(6, 16, 13, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: #a9c6bd;
+  overflow: hidden;
+  animation: floatCode 9s ease-in-out infinite;
+  pointer-events: none;
+}
+.code-card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.code-card-head span { width: 8px; height: 8px; border-radius: 50%; background: rgba(141, 255, 221, 0.22); }
+.code-card-head span:nth-child(2) { background: rgba(233, 191, 109, 0.4); }
+.code-card-head span:nth-child(3) { background: rgba(45, 212, 167, 0.45); }
+.code-card-head em { margin-left: auto; font-style: normal; font-size: 10px; color: var(--dim); }
+.c-key { color: var(--purple); }
+.c-fn { color: var(--green-bright); }
+.c-str { color: var(--gold); }
+.c-num { color: var(--blue); }
+.c-mut { color: var(--dim); }
+
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+@keyframes floatY {
+  0%, 100% { transform: translateY(-6px); }
+  50% { transform: translateY(8px); }
+}
+@keyframes floatChip {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes floatCode {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-10px) rotate(-0.4deg); }
+}
+@keyframes glowPulse {
+  0% { opacity: 0.75; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1.04); }
+}
+
+@media (max-width: 1280px) {
+  .orb-stage { right: 1vw; width: min(62vh, 52vw, 560px); opacity: 0.9; }
+  .float-chip { font-size: 11px; padding: 7px 11px; }
+}
+@media (max-width: 980px) {
+  .code-card { display: none; }
+  .float-chip--2, .float-chip--4 { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-ring, .orb-core, .orb-halo, .orb-glow, .float-chip, .code-card { animation: none !important; }
+  .orb-core img { transition: none !important; }
+}

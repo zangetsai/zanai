@@ -1,0 +1,20 @@
+# Сгенерированные артефакты
+preview-qr.png
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ОС / редакторы
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Локальное
+*.log
+node_modules/
