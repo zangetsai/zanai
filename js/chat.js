@@ -156,6 +156,19 @@
     if (!['agent', 'plan', 'chat'].includes(sel.mode)) sel.mode = 'agent';
   }
 
+  // Скрывает селектор модели в шапке на мобильных — встроенная модель не «засвечивается»
+  function hideModelSelectOnMobile() {
+    const select = $('modelSelect');
+    if (!select) return;
+    const wrap = select.closest ? select.closest('.tb-select-wrap') : null;
+    if (!wrap) return;
+    try {
+      const mobile = window.matchMedia('(max-width: 768px)').matches;
+      const isBuiltin = sel.providerId === Z.BUILTIN_ID && builtinUsable();
+      wrap.style.display = (mobile || isBuiltin) ? 'none' : '';
+    } catch (e) {}
+  }
+
   function renderModelSelect() {
     const select = $('modelSelect');
     if (!select) return;
@@ -197,14 +210,9 @@
     const sess = Z.sessionById(currentId);
     const title = sess && sess.title ? sess.title : 'ZanAi';
     if ($('chatTitle')) $('chatTitle').textContent = title;
-    const prov = Z.providerById(sel.providerId);
-    let meta;
-    if (sess || sel.providerId) {
-      meta = (MODE_LABEL[sel.mode] || sel.mode) + ' · ' + (prov ? (prov.name || prov.id) : 'провайдер не выбран') + ' · ' + (sel.model || 'модель не выбрана');
-    } else {
-      meta = 'облачный ИИ-агент · веб-PWA · zangetsai.github.io';
-    }
-    if ($('chatMeta')) $('chatMeta').textContent = meta;
+    // В шапке показываем только бренд ZanAi — не выводим реальную модель/провайдера
+    if ($('chatMeta')) $('chatMeta').textContent = 'ZanAi';
+    hideModelSelectOnMobile();
     renderModelSelect();
     if ($('modeSelect')) $('modeSelect').value = ['agent', 'plan', 'chat'].includes(sel.mode) ? sel.mode : 'agent';
   }
@@ -504,11 +512,11 @@
     const relayUrl = String(s.relayUrl || '');
     html += '<div class="welcome-chips">';
     if (isWeb) {
-      html += '<span class="w-chip"><i class="' + (ready ? 'ok' : 'warn') + '"></i>Модель: <b>' + esc(sel.model || 'не выбрана') + '</b>' + (prov ? ' · ' + esc(prov.name || '') : '') + '</span>';
+      html += '<span class="w-chip"><i class="' + (ready ? 'ok' : 'warn') + '"></i>ZanAi</span>';
       html += '<span class="w-chip"><i class="ok"></i>Хранилище: <b>браузер</b></span>';
       html += '<span class="w-chip"><i class="' + (relayUrl ? 'ok' : 'warn') + '"></i>Релей: <b>' + (relayUrl ? 'включён' : 'не настроен') + '</b></span>';
     } else {
-      html += '<span class="w-chip"><i class="' + (ready ? 'ok' : 'warn') + '"></i>Модель: <b>' + esc(sel.model || 'не выбрана') + '</b>' + (prov ? ' · ' + esc(prov.name || '') : '') + '</span>';
+      html += '<span class="w-chip"><i class="' + (ready ? 'ok' : 'warn') + '"></i>ZanAi</span>';
       html += '<span class="w-chip"><i class="' + (ws ? 'ok' : '') + '"></i>Папка: <b>' + esc(wsName || 'не выбрана') + '</b></span>';
       html += '<span class="w-chip"><i class="' + (mcpReady ? 'ok' : '') + '"></i>MCP: <b>' + mcpReady + '</b></span>';
       html += '<span class="w-chip"><i class="' + (pluginsOn ? 'ok' : '') + '"></i>Плагины: <b>' + pluginsOn + '</b></span>';
@@ -563,7 +571,7 @@
         let pop = el.querySelector('#mhBellPop');
         if (pop) { pop.remove(); return; }
         const rows = [];
-        if (ready) rows.push('<span class="mi ok"></span><div><b>ZanAi готов к работе</b><span>Модель: ' + esc(sel.model) + (prov ? ' · ' + esc(prov.name || '') : '') + '</span></div>');
+        if (ready) rows.push('<span class="mi ok"></span><div><b>ZanAi готов к работе</b><span>ZanAi</span></div>');
         else rows.push('<span class="mi warn"></span><div><b>Провайдер не настроен</b><span>Добавьте API-ключ — это займёт минуту.</span></div>');
         if (showInstall) rows.push('<span class="mi info"></span><div><b>Установите ZanAi на iPhone</b><span>Safari → «Поделиться» → «На экран "Домой"».</span></div>');
         pop = document.createElement('div');
