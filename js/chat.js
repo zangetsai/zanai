@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
 
   let currentId = null;
+  let sessionFilter = 'all'; // 'all' | 'fav' — фильтр списка чатов в сайдбаре
   let sel = { providerId: '', model: '', mode: 'agent' };
   let images = [];
   let slashOpen = false, slashItems = [], slashIndex = 0;
@@ -226,12 +227,21 @@
   function renderSessions() {
     const box = $('sessionList');
     if (!box) return;
-    const sessions = Z.state.sessions || [];
+    const all = Z.state.sessions || [];
+    const sessions = sessionFilter === 'fav' ? all.filter((s) => s && s.favorite) : all;
+    let html = '';
+    if (sessionFilter === 'fav') {
+      html += '<div class="sb-filter"><span>' + Z.icon('star') + ' Избранные чаты</span><button class="link-btn" id="sbShowAll" title="Показать все чаты">Все</button></div>';
+    }
     if (!sessions.length) {
-      box.innerHTML = '<div class="session-empty">Чатов пока нет. Нажмите «Новый чат» или просто напишите сообщение — диалог сохранится здесь.</div>';
+      html += '<div class="session-empty">' + (sessionFilter === 'fav'
+        ? 'Избранных чатов пока нет. Нажмите ☆ у чата, чтобы добавить его сюда.'
+        : 'Чатов пока нет. Нажмите «Новый чат» или просто напишите сообщение — диалог сохранится здесь.') + '</div>';
+      box.innerHTML = html;
+      const sa = box.querySelector('#sbShowAll');
+      if (sa) sa.addEventListener('click', () => { sessionFilter = 'all'; renderSessions(); });
       return;
     }
-    let html = '';
     for (const s of sessions) {
       if (!s || !s.id) continue;
       const active = s.id === currentId;
@@ -239,18 +249,43 @@
       html += '<div class="session-item' + (active ? ' active' : '') + '" data-sid="' + esc(s.id) + '" title="' + esc(s.title || 'Чат') + '">' +
         (running ? '<span class="si-spin"></span>' : '<span class="si-dot"></span>') +
         '<span class="si-title">' + esc(s.title || 'Новый чат') + '</span>' +
-        '<span class="si-actions"><button class="si-btn" data-sact="rename" title="Переименовать">' + Z.icon('edit') + '</button>' +
+        '<span class="si-actions"><button class="si-btn' + (s.favorite ? ' fav-on' : '') + '" data-sact="favorite" title="' + (s.favorite ? 'Убрать из избранного' : 'В избранное') + '">' + Z.icon('star') + '</button>' +
+        '<button class="si-btn" data-sact="rename" title="Переименовать">' + Z.icon('edit') + '</button>' +
         '<button class="si-btn danger" data-sact="delete" title="Удалить чат">' + Z.icon('trash') + '</button></span></div>';
     }
     box.innerHTML = html;
+    const sa = box.querySelector('#sbShowAll');
+    if (sa) sa.addEventListener('click', () => { sessionFilter = 'all'; renderSessions(); });
     box.querySelectorAll('.session-item').forEach((item) => {
       const id = item.dataset.sid;
       item.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-sact]');
-        if (btn) { e.stopPropagation(); if (btn.dataset.sact === 'rename') renameSession(id); else deleteSession(id); return; }
+        if (btn) {
+          e.stopPropagation();
+          const act = btn.dataset.sact;
+          if (act === 'rename') renameSession(id);
+          else if (act === 'delete') deleteSession(id);
+          else if (act === 'favorite') toggleFavorite(id);
+          return;
+        }
+        if (Z.closeSidebar) Z.closeSidebar();
         if (id !== currentId || !activeRunFor(id)) chatOpen(id);
       });
     });
+  }
+
+  async function toggleFavorite(id) {
+    const s = Z.sessionById(id);
+    if (!s) return;
+    s.favorite = !s.favorite;
+    renderSessions(); renderWelcome();
+    try { await Z.saveState(); } catch (e) { /* ignore */ }
+    Z.toast(s.favorite ? 'Чат добавлен в избранное' : 'Чат убран из избранного', 'ok');
+  }
+
+  function setSessionFilter(filter) {
+    sessionFilter = filter === 'fav' ? 'fav' : 'all';
+    renderSessions();
   }
 
   async function renameSession(id) {
@@ -280,6 +315,7 @@
 
   function chatNew(keepFocus) {
     currentId = null;
+    if (Z.closeSidebar) Z.closeSidebar();
     renderSessions(); renderTopbar(); renderMessages(); updateComposer();
     if (keepFocus !== true) { const input = $('input'); if (input) input.focus(); }
   }
@@ -300,56 +336,152 @@
   //  Приветствие
   // ============================================================
 
+  function fmtChatTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), now = new Date();
+    const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+    try { if (d.toDateString() === now.toDateString()) return hh + ':' + mm; } catch (e) {}
+    return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  function chatPreview(s) {
+    const msgs = Array.isArray(s.messages) ? s.messages : [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+      const t = String(m.content || '').replace(/```[\s\S]*?```/g, ' [код] ').replace(/[#>*_`~\-\[\]()!|]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (t) return t.length > 78 ? t.slice(0, 78).trim() + '…' : t;
+    }
+    return 'Сообщений пока нет — напишите первым';
+  }
+
+  function recentChatsHtml(limit) {
+    const sessions = (Z.state.sessions || []).filter((s) => s && s.id)
+      .slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    if (!sessions.length) {
+      return '<div class="mh-recent-empty">' + Z.icon('message') + '<span>Чатов пока нет.<br>Напишите первое сообщение — диалог появится здесь.</span></div>';
+    }
+    let html = '';
+    sessions.slice(0, limit || 4).forEach((s) => {
+      const prev = chatPreview(s);
+      const hasImg = /изображ|картин|нарисуй|image|photo|пиксель/i.test((s.title || '') + ' ' + prev);
+      const ico = hasImg ? 'image' : 'message';
+      html += '<button class="mh-chat" type="button" data-mopen="' + esc(s.id) + '">' +
+        '<span class="mh-chat-ico">' + Z.icon(ico) + '</span>' +
+        '<span class="mh-chat-body"><span class="mh-chat-top"><b>' + esc(s.title || 'Новый чат') + '</b><em>' + esc(fmtChatTime(s.updatedAt || s.createdAt)) + '</em></span>' +
+        '<span class="mh-chat-prev">' + esc(prev) + '</span></span>' +
+        '<span class="mh-chat-chev">' + Z.icon('right') + '</span></button>';
+    });
+    return html;
+  }
+
+  function sendFromHome(text) {
+    const input = $('input');
+    if (!input) return;
+    if (currentId) {
+      const r = activeRunFor(currentId);
+      if (r) { Z.toast('Модель ещё отвечает — дождитесь ответа или нажмите ■', 'warn'); return; }
+    }
+    input.value = text;
+    autoGrow(); updateComposer();
+    $('btnSend').click();
+  }
+
   function renderWelcome() {
     const el = $('welcome');
     if (!el) return;
     const s = Z.settings();
     const prov = Z.providerById(sel.providerId);
     const ready = !!(prov && (prov.hasKey || Z.isLocalUrl(prov.baseUrl)) && sel.model);
-    let html = '';
-    html += '<div class="welcome-top"><span class="kicker">' + esc(Z.NAME || 'ZanAi') + ' · облачный ИИ-агент · v' + esc(Z.info.version || '1.0.0') + '</span>' +
-      '<h2>Лучшие нейросети —<br><span class="accent">прямо в браузере.</span></h2>' +
-      '<p class="welcome-lead">Задайте вопрос, попросите написать код или составить план. ZanAi работает с OpenAI, Claude, Gemini, OpenRouter, DeepSeek и другими моделями. API-ключи шифруются (AES-GCM) и хранятся только в вашем браузере.</p></div>';
 
-    // Подсказка добавить на главный экран iPhone (показывается только в Safari, не в PWA)
+    // --- Подсказка «добавить на экран Домой» (Safari, не PWA) ---
     let standalone = false;
     try { standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) {}
     let installDismissed = false;
     try { installDismissed = localStorage.getItem('zanai:install_banner') === '1'; } catch (e) {}
-    if (!standalone && !installDismissed && /iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
-      html += '<div class="install-hint" id="installHint">' + Z.icon('phone') +
+    const showInstall = !standalone && !installDismissed && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const installHtml = (id) => showInstall ? ('<div class="install-hint" id="' + id + '">' + Z.icon('phone') +
         '<div class="ih-body"><b>ZanAi как приложение</b><span>В Safari: «Поделиться» → «На экран "Домой"» — иконка появится на рабочем столе, всё будет работать офлайн.</span></div>' +
-        '<button class="ih-close" id="installHintClose" title="Закрыть">' + Z.icon('x') + '</button></div>';
-    }
+        '<button class="ih-close" data-ih-close="1" title="Закрыть">' + Z.icon('x') + '</button></div>') : '';
 
+    // --- Баннер настройки провайдера (десктоп — подробный, мобильный — компактный) ---
+    let setupHtml = '', mSetupHtml = '';
     if (!ready) {
       let bt = '', bx = '', btn = 'Настроить провайдера';
+      let mt = '', mx = '', mbtn = 'Настроить';
       if (!(Z.state.providers || []).length) {
         bt = 'Подключите модель — это займёт минуту';
         bx = 'Добавьте провайдера и API-ключ. Проще всего — DeepSeek, OpenRouter или Mistral: они работают прямо из браузера и доступны из России, релей не нужен. Ключи шифруются (AES-GCM) и хранятся только в вашем браузере.';
+        mt = 'Подключите модель'; mx = 'DeepSeek, OpenRouter или Mistral работают из России без релея.';
       } else if (!prov || (!prov.hasKey && !Z.isLocalUrl(prov.baseUrl))) {
         bt = 'Для провайдера «' + ((prov && prov.name) || '—') + '» не указан API-ключ';
         bx = 'Откройте «Настройки → Провайдеры», нажмите «Изменить» и вставьте ключ, либо выберите другого провайдера в верхней панели.';
+        mt = 'Нужен API-ключ'; mx = 'Провайдер «' + ((prov && prov.name) || '—') + '»: вставьте ключ в настройках.';
       } else {
         bt = 'Выберите модель для чата';
         bx = 'Провайдер «' + ((prov && prov.name) || '') + '» подключён, но модель не выбрана. Загрузите список моделей в настройках или выберите модель в верхней панели.';
         btn = 'Открыть провайдеры';
+        mt = 'Выберите модель'; mx = 'Провайдер «' + ((prov && prov.name) || '') + '» подключён.'; mbtn = 'Провайдеры';
       }
-      html += '<div class="setup-banner"><div class="sb-ico">' + Z.icon('key') + '</div><div class="sb-text"><b>' + esc(bt) + '</b><span>' + esc(bx) + '</span></div>' +
+      setupHtml = '<div class="setup-banner"><div class="sb-ico">' + Z.icon('key') + '</div><div class="sb-text"><b>' + esc(bt) + '</b><span>' + esc(bx) + '</span></div>' +
         '<button class="btn primary sm" data-open-providers="1">' + Z.icon('sparkles') + ' ' + esc(btn) + '</button></div>';
+      mSetupHtml = '<div class="setup-banner mh-setup"><div class="sb-ico">' + Z.icon('key') + '</div><div class="sb-text"><b>' + esc(mt) + '</b><span>' + esc(mx) + '</span></div>' +
+        '<button class="btn primary sm" data-open-providers="1">' + Z.icon('sparkles') + ' ' + esc(mbtn) + '</button></div>';
     }
 
-    // Карточки приветствия от плагинов (встроенные подсказки убраны)
+    // --- Карточки плагинов ---
     const pluginCards = Z.pluginCards || [];
-    if (pluginCards.length) {
-      html += '<div class="sugg-grid" id="suggGrid">';
-      pluginCards.forEach((c, i) => {
-        html += '<button class="sugg" style="--accent:var(--purple);animation-delay:' + (i * 0.05) + 's" data-prompt="' + esc(c.prompt || c.title) + '" title="Плагин: ' + esc(c.pluginName || '') + '">' +
-          '<span class="s-ico">' + Z.icon('puzzle') + '</span><span class="s-body"><b>' + esc(c.title) + '</b><span>' + esc(c.text || c.pluginName || '') + '</span></span></button>';
-      });
-      html += '</div>';
-    }
+    const suggestHtml = pluginCards.length ? ('<div class="sugg-grid" id="suggGrid">' + pluginCards.map((c, i) =>
+      '<button class="sugg" style="--accent:var(--purple);animation-delay:' + (i * 0.05) + 's" data-prompt="' + esc(c.prompt || c.title) + '" title="Плагин: ' + esc(c.pluginName || '') + '">' +
+      '<span class="s-ico">' + Z.icon('puzzle') + '</span><span class="s-body"><b>' + esc(c.title) + '</b><span>' + esc(c.text || c.pluginName || '') + '</span></span></button>').join('') + '</div>') : '';
 
+    // ============================================================
+    //  Мобильный главный экран (референс) — виден только ≤768px
+    // ============================================================
+    let m = '<div class="mhome' + (Z.isGyroOn && Z.isGyroOn() ? ' gyro-on' : '') + '" id="mhome">';
+    m += '<header class="mhome-head">' +
+      '<button class="mh-btn" type="button" data-open-sidebar="1" aria-label="Открыть меню" title="Меню">' + Z.icon('menu') + '</button>' +
+      '<button class="mh-btn mh-bell" type="button" id="mhBell" aria-label="Уведомления" title="Уведомления">' + Z.icon('bell') + '<i class="mh-dot ' + (ready ? 'ok' : 'warn') + '"></i></button>' +
+      '</header>';
+    m += '<div class="mhome-hero">' +
+      '<div class="mhome-logo" id="mhLogo" title="Нажмите — включится гироскоп; можно наклонять пальцем">' +
+        '<span class="mh-logo-glow"></span><span class="mh-logo-halo"></span>' +
+        '<img src="img/logo.svg" alt="ZanAi" id="mhLogoImg" draggable="false">' +
+        '<span class="mh-logo-shadow"></span>' +
+      '</div>' +
+      '<h1 class="mhome-title">Zan<span>Ai</span></h1>' +
+      '<p class="mhome-sub">Ваш ИИ-помощник</p>' +
+      '<button class="mh-gyro" type="button" data-enable-gyro="1">' + Z.icon('phone') + ' Наклоните телефон</button>' +
+      '</div>';
+    m += '<form class="mhome-search" id="mhForm" autocomplete="off">' +
+      '<span class="mh-search-ico">' + Z.icon('sparkles') + '</span>' +
+      '<input id="mhInput" type="text" placeholder="Спросите что-нибудь..." enterkeyhint="send" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">' +
+      '<button type="submit" class="mh-send" aria-label="Отправить">' + Z.icon('plane') + '</button>' +
+      '</form>';
+    m += mSetupHtml;
+    m += installHtml('installHint');
+    m += '<div class="mhome-grid">' +
+      '<button class="mh-card" type="button" data-mprompt=""><span class="mh-card-ico">' + Z.icon('message') + '</span><span class="mh-card-body"><b>Чат с ИИ</b><span>Задавайте вопросы</span></span><span class="mh-card-chev">' + Z.icon('right') + '</span></button>' +
+      '<button class="mh-card" type="button" data-mprompt="Напиши текст на тему: "><span class="mh-card-ico">' + Z.icon('fileText') + '</span><span class="mh-card-body"><b>Генерация текста</b><span>Пишите быстрее</span></span><span class="mh-card-chev">' + Z.icon('right') + '</span></button>' +
+      '<button class="mh-card" type="button" data-mprompt="Придумай подробный промпт для генерации изображения: "><span class="mh-card-ico">' + Z.icon('image') + '</span><span class="mh-card-body"><b>Создание изображений</b><span>Воплощайте идеи</span></span><span class="mh-card-chev">' + Z.icon('right') + '</span></button>' +
+      '<button class="mh-card" type="button" data-mprompt="Помоги с кодом: "><span class="mh-card-ico">' + Z.icon('code') + '</span><span class="mh-card-body"><b>Помощь с кодом</b><span>Решайте задачи</span></span><span class="mh-card-chev">' + Z.icon('right') + '</span></button>' +
+      '</div>';
+    if (pluginCards.length) m += '<div class="mh-plugins"><div class="mh-recent-head"><h3>От плагинов</h3></div>' + suggestHtml + '</div>';
+    m += '<div class="mhome-recent"><div class="mh-recent-head"><h3>Последние чаты</h3>' +
+      '<button class="mh-all" type="button" data-open-sidebar="1">Все чаты ' + Z.icon('right') + '</button></div>' +
+      '<div class="mh-recent-list" id="mhRecent">' + recentChatsHtml(4) + '</div></div>';
+    m += '</div>';
+
+    // ============================================================
+    //  Десктопное приветствие — видно только >768px
+    // ============================================================
+    let html = '<div class="welcome-desk">';
+    html += '<div class="welcome-top"><span class="kicker">' + esc(Z.NAME || 'ZanAi') + ' · облачный ИИ-агент · v' + esc(Z.info.version || '1.0.0') + '</span>' +
+      '<h2>Лучшие нейросети —<br><span class="accent">прямо в браузере.</span></h2>' +
+      '<p class="welcome-lead">Задайте вопрос, попросите написать код или составить план. ZanAi работает с OpenAI, Claude, Gemini, OpenRouter, DeepSeek и другими моделями. API-ключи шифруются (AES-GCM) и хранятся только в вашем браузере.</p></div>';
+    html += installHtml('installHintDesk');
+    html += setupHtml;
+    html += suggestHtml;
     // Статусные чипы
     const ws = s.workspace || '';
     const wsName = ws ? ws.split(/[\\/]/).filter(Boolean).pop() : '';
@@ -369,18 +501,68 @@
       html += '<span class="w-chip"><i class="' + (pluginsOn ? 'ok' : '') + '"></i>Плагины: <b>' + pluginsOn + '</b></span>';
     }
     html += '<a class="w-chip" href="' + Z.SITE + '" data-site-link="1" title="Открыть сайт">' + Z.icon('globe') + ' <b>zangetsai.github.io</b> ' + Z.icon('external') + '</a>';
-    html += '</div>';
-    el.innerHTML = html;
+    html += '</div></div>';
 
+    el.innerHTML = m + html;
+
+    // --- Общие обработчики ---
     el.querySelectorAll('[data-prompt]').forEach((b) => { b.addEventListener('click', () => setInput(b.dataset.prompt)); });
-    const op = el.querySelector('[data-open-providers]'); if (op) op.addEventListener('click', () => Z.openSettings('providers'));
-    const sl = el.querySelector('[data-site-link]'); if (sl) sl.addEventListener('click', (e) => { e.preventDefault(); Z.openSite(Z.SITE); });
-    const ihClose = el.querySelector('#installHintClose');
-    if (ihClose) ihClose.addEventListener('click', () => {
-      const hint = document.getElementById('installHint');
-      if (hint) hint.remove();
+    el.querySelectorAll('[data-open-providers]').forEach((op) => op.addEventListener('click', () => Z.openSettings('providers')));
+    el.querySelectorAll('[data-site-link]').forEach((sl) => sl.addEventListener('click', (e) => { e.preventDefault(); Z.openSite(Z.SITE); }));
+    el.querySelectorAll('[data-ih-close]').forEach((b) => b.addEventListener('click', () => {
+      const hint = b.closest('.install-hint'); if (hint) hint.remove();
       try { localStorage.setItem('zanai:install_banner', '1'); } catch (e) {}
-    });
+    }));
+
+    // --- Мобильный главный экран ---
+    const mh = el.querySelector('#mhome');
+    const mhForm = el.querySelector('#mhForm');
+    const mhInput = el.querySelector('#mhInput');
+    if (mhForm && mhInput) {
+      mhForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const t = String(mhInput.value || '').trim();
+        if (!t) { mhInput.focus(); return; }
+        mhInput.value = '';
+        sendFromHome(t);
+      });
+    }
+    el.querySelectorAll('[data-mprompt]').forEach((b) => b.addEventListener('click', () => {
+      if (!mhInput) return;
+      const p = b.dataset.mprompt || '';
+      if (p) mhInput.value = p;
+      mhInput.focus();
+      try { mhInput.setSelectionRange(mhInput.value.length, mhInput.value.length); } catch (e) {}
+    }));
+    el.querySelectorAll('[data-mopen]').forEach((b) => b.addEventListener('click', () => chatOpen(b.dataset.mopen)));
+
+    // Колокольчик — мини-панель уведомлений/статуса
+    const bell = el.querySelector('#mhBell');
+    if (bell && mh) {
+      bell.addEventListener('click', () => {
+        let pop = el.querySelector('#mhBellPop');
+        if (pop) { pop.remove(); return; }
+        const rows = [];
+        if (ready) rows.push('<span class="mi ok"></span><div><b>ZanAi готов к работе</b><span>Модель: ' + esc(sel.model) + (prov ? ' · ' + esc(prov.name || '') : '') + '</span></div>');
+        else rows.push('<span class="mi warn"></span><div><b>Провайдер не настроен</b><span>Добавьте API-ключ — это займёт минуту.</span></div>');
+        if (showInstall) rows.push('<span class="mi info"></span><div><b>Установите ZanAi на iPhone</b><span>Safari → «Поделиться» → «На экран "Домой"».</span></div>');
+        pop = document.createElement('div');
+        pop.id = 'mhBellPop'; pop.className = 'mh-bell-pop';
+        pop.innerHTML = rows.map((r) => '<div class="mh-bell-item">' + r + '</div>').join('') +
+          (!ready ? '<button class="btn primary sm" data-bell-setup="1" style="width:100%;justify-content:center">' + Z.icon('key') + ' Настроить провайдера</button>' : '');
+        const bs = pop.querySelector('[data-bell-setup]');
+        if (bs) bs.addEventListener('click', () => { pop.remove(); Z.openSettings('providers'); });
+        mh.appendChild(pop);
+        setTimeout(() => {
+          const close = (ev) => {
+            if (!pop || !document.body.contains(pop)) { document.removeEventListener('pointerdown', close); return; }
+            if (pop.contains(ev.target) || bell.contains(ev.target)) return;
+            pop.remove(); document.removeEventListener('pointerdown', close);
+          };
+          document.addEventListener('pointerdown', close);
+        }, 0);
+      });
+    }
   }
 
   // ============================================================
@@ -447,9 +629,11 @@
     const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
     const run = currentId ? activeRunFor(currentId) : null;
     const showWelcome = !currentId || (!msgs.length && !run);
+    // класс на .app управляет мобильной раскладкой: главный экран (табы, без композера) ↔ чат
+    const app = $('app'); if (app) app.classList.toggle('is-home', showWelcome);
+    if (view) view.classList.toggle('is-empty', showWelcome);
     if (showWelcome) {
       welcome.hidden = false; box.hidden = true; box.innerHTML = '';
-      if (view) view.classList.add('is-empty');
       renderWelcome();
     } else {
       welcome.hidden = true; box.hidden = false;
@@ -991,6 +1175,8 @@
 
     // композер
     const input = $('input');
+    // на телефоне подсказка про Enter/Shift+Enter не нужна и ломает высоту поля
+    try { if (window.matchMedia('(max-width: 768px)').matches) input.placeholder = 'Спросите ZanAi…'; } catch (e) {}
     input.addEventListener('input', () => { autoGrow(); updateComposer(); updateSlash(); });
     input.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
@@ -1095,7 +1281,7 @@
   Z.chat = {
     init,
     refreshAll: () => { if (!currentId) syncSelFromState(true); renderSessions(); renderTopbar(); renderMessages(); updateComposer(); },
-    renderSessions, renderTopbar, renderWelcome, updateComposer,
+    renderSessions, renderTopbar, renderWelcome, updateComposer, setSessionFilter,
     open: chatOpen, newChat: chatNew,
     get currentId() { return currentId; },
     hasActiveRuns: () => Array.from(runs.values()).some((r) => !r.finished)

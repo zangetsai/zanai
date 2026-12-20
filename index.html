@@ -69,6 +69,8 @@
 </div>
 
 <div class="app" id="app">
+  <!-- Подложка мобильного меню (внутри .app, чтобы быть под сайдбаром) -->
+  <div class="sb-backdrop" id="sbBackdrop"></div>
   <!-- Боковая панель -->
   <aside class="sidebar glass" id="sidebar">
     <div class="sb-head">
@@ -104,6 +106,7 @@
   <!-- Основная область -->
   <main class="main">
     <header class="topbar glass-soft" id="topbar">
+      <button class="icon-btn mobile-only" id="btnMenuTop" title="Меню" aria-label="Открыть меню" data-ico="menu"></button>
       <button class="icon-btn only-collapsed" id="btnExpand" title="Показать панель"></button>
       <div class="tb-title">
         <h1 id="chatTitle">ZanAi</h1>
@@ -155,6 +158,14 @@
       </div>
       <div class="under-composer">ZanAi может ошибаться — проверяйте важную информацию. <a href="https://zangetsai.github.io/" class="site-link">zangetsai.github.io</a></div>
     </footer>
+
+    <!-- Нижняя навигация (только мобильные, на главном экране) -->
+    <nav class="mtabbar" id="mtabbar" aria-label="Разделы">
+      <button class="mtab active" type="button" data-mtab="home"><span class="mt-ico" data-ico="home"></span><span>Главная</span></button>
+      <button class="mtab" type="button" data-mtab="history"><span class="mt-ico" data-ico="clock"></span><span>История</span></button>
+      <button class="mtab" type="button" data-mtab="fav"><span class="mt-ico" data-ico="star"></span><span>Избранное</span></button>
+      <button class="mtab" type="button" data-mtab="profile"><span class="mt-ico" data-ico="user"></span><span>Профиль</span></button>
+    </nav>
   </main>
 </div>
 

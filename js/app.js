@@ -125,8 +125,43 @@
     $('btnCollapse').addEventListener('click', async () => { Z.state.settings.sidebarCollapsed = true; Z.applySettings(); try { await Z.saveState(); } catch (e) { /* ignore */ } });
     $('btnExpand').addEventListener('click', async () => { Z.state.settings.sidebarCollapsed = false; Z.applySettings(); try { await Z.saveState(); } catch (e) { /* ignore */ } });
 
-    $('btnSettings').addEventListener('click', () => Z.openSettings(Z.settingsTab || 'providers'));
+    // Мобильное меню (drawer) и нижняя навигация
+    const sidebar = $('sidebar'), sbBackdrop = $('sbBackdrop');
+    const openSidebar = () => { if (sidebar) sidebar.classList.add('open'); if (sbBackdrop) sbBackdrop.classList.add('show'); };
+    const closeSidebar = () => { if (sidebar) sidebar.classList.remove('open'); if (sbBackdrop) sbBackdrop.classList.remove('show'); };
+    Z.openSidebar = openSidebar; Z.closeSidebar = closeSidebar;
+    const menuTop = $('btnMenuTop'); if (menuTop) menuTop.addEventListener('click', openSidebar);
+    // гамбургеры внутри перерисовываемого welcome — через делегирование
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-open-sidebar]') : null;
+      if (t) { e.preventDefault(); openSidebar(); }
+    });
+    if (sbBackdrop) sbBackdrop.addEventListener('click', closeSidebar);
+    const brand = $('btnBrand'); if (brand) brand.addEventListener('click', () => { closeSidebar(); if (Z.chatNew) Z.chatNew(true); });
+    ['btnProfile', 'sbUser'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', closeSidebar); });
+
+    $('btnSettings').addEventListener('click', () => { closeSidebar(); Z.openSettings(Z.settingsTab || 'providers'); });
     const under = document.querySelector('.under-composer a'); if (under) under.addEventListener('click', (e) => { e.preventDefault(); Z.openSite(Z.SITE); });
+
+    // нижняя таб-панель (только мобильные): Главная / История / Избранное / Профиль
+    document.querySelectorAll('#mtabbar [data-mtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.mtab;
+        if (tab === 'home') {
+          closeSidebar();
+          if (Z.chatNew) Z.chatNew(true);
+        } else if (tab === 'history') {
+          if (Z.chat && Z.chat.setSessionFilter) Z.chat.setSessionFilter('all');
+          openSidebar();
+        } else if (tab === 'fav') {
+          if (Z.chat && Z.chat.setSessionFilter) Z.chat.setSessionFilter('fav');
+          openSidebar();
+        } else if (tab === 'profile') {
+          closeSidebar();
+          if (Z.openProfile) Z.openProfile();
+        }
+      });
+    });
 
     // перетаскивание окна за верхнюю панель (работает в оконном режиме)
     const topbar = $('topbar');
@@ -146,6 +181,7 @@
       if (e.key === 'Escape') {
         const dlg = $('dialog');
         if (dlg && !dlg.hidden) return;
+        if (sidebar && sidebar.classList.contains('open')) { e.preventDefault(); closeSidebar(); return; }
         if (!$('profileModal').hidden) { e.preventDefault(); Z.closeProfile(); return; }
         if (!$('settingsModal').hidden) { e.preventDefault(); closeSettings(); return; }
       }
@@ -214,6 +250,117 @@
   }
 
   // ============================================================
+  //  Мобильный логотип: наклон за гироскопом + drag пальцем
+  // ============================================================
+
+  function initMobileLogo() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let gx = 0, gy = 0;          // целевые углы rotateX / rotateY (градусы)
+    let cx = 0, cy = 0;          // сглаженные текущие углы
+    let raf = 0;
+    let gyroOn = false, base = null;
+    let dragId = null, sx = 0, sy = 0, moved = 0;
+
+    const render = () => {
+      const img = document.getElementById('mhLogoImg');
+      const logo = document.getElementById('mhLogo');
+      if (!img) { raf = 0; return; }
+      cx += (gx - cx) * 0.15;
+      cy += (gy - cy) * 0.15;
+      img.style.transform = 'perspective(720px) rotateX(' + cx.toFixed(2) + 'deg) rotateY(' + cy.toFixed(2) + 'deg)';
+      if (logo) {
+        // параллакс свечения и тени — противоположно наклону
+        logo.style.setProperty('--px', (cy / 34).toFixed(3));
+        logo.style.setProperty('--py', (cx / 26).toFixed(3));
+      }
+      const settled = Math.abs(gx - cx) < 0.03 && Math.abs(gy - cy) < 0.03;
+      if (!settled || dragId !== null) raf = requestAnimationFrame(render);
+      else { raf = 0; cx = gx; cy = gy; img.style.transform = 'perspective(720px) rotateX(' + gx.toFixed(2) + 'deg) rotateY(' + gy.toFixed(2) + 'deg)'; }
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(render); };
+
+    // --- Гироскоп ---
+    function onOrientation(e) {
+      if (e.gamma == null && e.beta == null) return;
+      if (dragId !== null) return;
+      const beta = Number(e.beta) || 0, gamma = Number(e.gamma) || 0;
+      // Запоминаем исходное положение телефона в момент включения как «нулевое»
+      if (!base) base = { beta: beta, gamma: gamma };
+      let dg = gamma - base.gamma;
+      if (dg > 180) dg -= 360; if (dg < -180) dg += 360;
+      gx = clamp((base.beta - beta) * 0.55, -24, 24); // наклон вперёд/назад
+      gy = clamp(dg * 0.8, -32, 32);                  // поворот влево/вправо
+      kick();
+    }
+
+    async function requestGyro() {
+      if (gyroOn) return;
+      const DOE = window.DeviceOrientationEvent;
+      if (!DOE) { Z.toast('Гироскоп недоступен — логотип можно наклонять пальцем', 'warn'); return; }
+      try {
+        if (typeof DOE.requestPermission === 'function') {
+          const res = await DOE.requestPermission();
+          if (res !== 'granted') { Z.toast('Нет доступа к гироскопу. Проведите пальцем по логотипу — он наклонится.', 'warn', 5000); return; }
+        }
+        base = null;
+        window.addEventListener('deviceorientation', onOrientation, { passive: true });
+        gyroOn = true;
+        const mh = document.getElementById('mhome');
+        if (mh) mh.classList.add('gyro-on');
+        Z.toast('Гироскоп включён — наклоните телефон', 'ok');
+      } catch (err) {
+        Z.toast('Не удалось включить гироскоп: ' + (err && err.message ? err.message : err), 'warn');
+      }
+    }
+    Z.enableGyro = requestGyro;
+    Z.isGyroOn = () => gyroOn;
+
+    // --- Drag / тап по логотипу ---
+    function onDown(e) {
+      const t = e.target;
+      const logo = t && t.closest ? t.closest('#mhLogo') : null;
+      if (!logo || dragId !== null) return;
+      dragId = e.pointerId; sx = e.clientX; sy = e.clientY; moved = 0;
+      try { logo.setPointerCapture && logo.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    }
+    function onMove(e) {
+      if (dragId === null || e.pointerId !== dragId) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+      if (moved < 6) return;
+      gy = clamp(dx * 0.32, -34, 34);
+      gx = clamp(-dy * 0.32, -26, 26);
+      kick();
+    }
+    function onUp(e) {
+      if (dragId === null || e.pointerId !== dragId) return;
+      const wasTap = moved < 8;
+      dragId = null;
+      if (wasTap) {
+        if (!gyroOn) requestGyro();
+        gx = 0; gy = 0; base = null; // повторный тап — перецентрировать
+        kick();
+        return;
+      }
+      // отпустили после перетаскивания: без гироскопа возвращаемся в ноль
+      if (!gyroOn) { gx = 0; gy = 0; }
+      kick();
+    }
+
+    document.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
+    // кнопка-подсказка «нажмите, чтобы включить гироскоп» внутри мобильного welcome
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-enable-gyro]') : null;
+      if (t) { e.preventDefault(); requestGyro(); }
+    });
+  }
+
+  // ============================================================
   //  Запуск
   // ============================================================
 
@@ -223,6 +370,7 @@
     bindSettings();
     bindChrome();
     initOrb();
+    initMobileLogo();
     if (Z.profileInit) Z.profileInit();
 
     try {

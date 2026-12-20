@@ -809,7 +809,13 @@
     userPlus: 'M10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5M19 7v6M16 10h6', logIn: 'M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h11M16 8l4 4-4 4', logOut: 'M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9',
     lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5zM12 14v3', mail: 'M4 6h16v12H4zM4 7l8 6 8-6', eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
     arrowLeft: 'M19 12H5M11 6l-6 6 6 6', wifi: 'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M3 9a15 15 0 0 1 18 0',
-    phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM8.5 4h7M10 18.5h4'
+    phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM8.5 4h7M10 18.5h4',
+    menu: 'M4 7h16M4 12h16M4 17h16',
+    bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2zM10 20a2 2 0 0 0 4 0',
+    home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1v-8z',
+    star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.6 1-5.8L3.5 9.7l5.9-.9L12 3.5z',
+    image: 'M4 5h16v14H4zM4 16.5l4.5-4.5 3.5 3.5 2.5-2.5L20 17.5M8.5 9.5h.01',
+    plane: 'M21 3L10 14M21 3l-6.5 18-4.5-7-7-4.5L21 3z'
   };
   Z.icon = function (name) { const d = ICONS[name] || ICONS.info; return '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; };
   Z.hydrateIcons = function (root) {
