@@ -1178,10 +1178,10 @@
           '<p class="card-desc">Аккаунт привязан к ' + esc((Z.auth.session.user.provider || 'сервис')) + '.</p>' +
           '</div><div class="card-actions"><button class="btn sm" id="authLogout">' + Z.icon('x') + ' Выйти</button></div></div>'
         ) : (
-          '<p class="card-desc">Войдите через Google или Telegram, чтобы привязать профиль к аккаунту.</p>' +
+          '<p class="card-desc">Войдите через Google, чтобы привязать профиль к аккаунту.</p>' +
           '<div class="row-actions" style="flex-wrap:wrap">' +
-          '<button class="btn" id="authGoogle">' + (BRAND_SVG.google || '') + ' <span>Google</span></button>' +
-          '<button class="btn" id="authTelegram">' + (BRAND_SVG.telegram || '') + ' <span>Telegram</span></button>' +
+          '<button class="btn" id="authGoogle">' + (BRAND_SVG.google || '') + ' <span>Войти через Google</span></button>' +
+          '<button class="btn ghost" id="authTelegram" disabled style="opacity:.55">' + (BRAND_SVG.telegram || '') + ' <span>Telegram — скоро</span></button>' +
           '</div>'
         )) + '</div>'
       ) : (
@@ -1230,9 +1230,9 @@
     const desktopBtn = body.querySelector('#pfDesktop');
     if (desktopBtn) desktopBtn.onclick = () => Z.openSite(Z.SITE);
     const g = body.querySelector('#authGoogle');
-    if (g && Z.auth) g.onclick = () => Z.auth.authorizeGoogle();
+    if (g && Z.auth && Z.auth.authorizeGoogle) g.onclick = () => Z.auth.authorizeGoogle();
     const tg = body.querySelector('#authTelegram');
-    if (tg && Z.auth) tg.onclick = () => Z.auth.authorizeTelegram();
+    if (tg && Z.auth && Z.auth.authorizeTelegram) tg.onclick = () => Z.auth.authorizeTelegram();
     const lo = body.querySelector('#authLogout');
     if (lo && Z.auth) lo.onclick = () => Z.auth.logout().then(() => renderWebProfile()).catch(() => {});
   }

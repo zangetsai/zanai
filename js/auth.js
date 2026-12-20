@@ -1,18 +1,17 @@
-/* ZanAi — вход и регистрация через Google / Telegram через ваш backend (например, Render).
+/* ZanAi — вход и регистрация через ваш backend (ZanCode Auth: zancode-auth.onrender.com).
  *
- * Frontend (GitHub Pages) не может сам выполнить OAuth — нужен сервер, который:
- *   - принимает OAuth-колбэки Google/Telegram;
- *   - выдаёт одноразовый код или токен;
- *   - отдаёт профиль (имя, email, аватар, provider).
+ * Frontend (GitHub Pages) не может сам выполнить OAuth — запросы идут к вашему
+ * серверу авторизации. Этот модуль:
+ *   - вызывает /api/auth/google/start → получает url Google и открывает его;
+ *   - после входа сервер редиректит обратно на ZanAi с ?session=<token>;
+ *   - сохраняет токен/профиль в localStorage ('zanai:auth');
+ *   - GET /api/auth/me возвращает профиль вошедшего.
  *
- * Этот модуль общается с вашим API и хранит токен/профиль в localStorage
- * (ключ 'zanai:auth'). Локальное веб-поведение (чат, ключи, шифрование) не меняется:
- * вход нужен для отображения профиля и будущей синхронизации/привязки.
+ * ВАЖНО: сервер должен отдавать CORS-заголовки (Access-Control-Allow-Origin),
+ * иначе браузер на GitHub Pages заблокирует запросы. См. РАЗДЕЛ «CORS» ниже.
  *
- * КАК НАСТРОИТЬ:
- *   1. Укажите CONFIG.backend — адрес вашего сервера на Render (без слэша в конце).
- *   2. Если пути/формат отличаются от примеров — поправьте функции
- *      authorize(), exchange(), me(), logout() под ваш API.
+ * Чтобы включить бэкенд — укажите CONFIG.backend (адрес сервера) и при желании
+ * поправьте endpoints/форматы под свой API.
  */
 (function () {
   'use strict';
@@ -20,43 +19,46 @@
   const esc = Z.esc;
 
   // ============================================================
-  //  КОНФИГУРАЦИЯ BACKEND — впишите свои значения
+  //  КОНФИГУРАЦИЯ BACKEND — впишите адрес своего сервера
   // ============================================================
   const CONFIG = {
-    // Базовый адрес вашего API (Render-сервер), напр. 'https://zewai.onrender.com'
-    backend: '',
-    // Пути эндпоинтов (относительно backend). Поправьте под ваш сервер.
+    // Базовый адрес вашего API авторизации (без слэша в конце)
+    backend: 'https://zancode-auth.onrender.com',
+
+    // Пути эндпоинтов (относительно backend)
     endpoints: {
-      // Начало OAuth: возвращает { url } — куда перевести браузер (страница Google/Telegram).
-      authorize: '/auth/google',
-      // Обмен кода на токен: возвращает { token, user } или { accessToken, ... }.
-      // Поле для кода и имя токена задаются ниже (codeField/tokenField).
-      exchange: '/auth/callback',
-      // Профиль по токену: GET, возвращает { user: {...} }.
-      me: '/auth/me',
-      // Выход: POST. Может быть пустым (''), если у сервера нет такого эндпоинта.
-      logout: '/auth/logout'
+      // Начало Google OAuth (web): POST { client:'web' } → { url } (редирект на Google)
+      googleStart: '/api/auth/google/start',
+      // Возврат после входа: сервер редиректит на ZanAi с ?session=<token>.
+      // (сервер также отдаёт готовую страницу /oauth/done)
+      // Профиль по токену: GET с Authorization: Bearer <token> → объект пользователя
+      me: '/api/auth/me',
+      // Выход: POST
+      logout: '/api/auth/logout'
     },
-    // Названия полей в query при возврате из Google/Telegram.
-    // Обычно Google/Telegram возвращают ?code=... (или ?authorization_code=...).
-    codeField: 'code',
-    // Какие поля ответа exchange считать токеном и профилем.
-    tokenPath: 'token',        // путь к токену (точкой: 'accessToken' → accessToken)
-    userPath: 'user',          // путь к профилю
-    meUserPath: 'user'         // где профиль в ответе /auth/me
+
+    // Параметр в query, где сервер передаёт токен после входа
+    sessionField: 'session',
+
+    // Браузерный маршрут Google (полная страница-редирект, используется вместо прямого fetch)
+    // true  — открываем url через window.location (нужно, чтобы сервер потом вернул ?session на ZanAi)
+    // false — используем api fetch (требует CORS и подходит, если бэкенд настроен на веб)
+    googleViaRedirect: true
   };
 
-  const STORE_KEY = 'zanai:auth';
-  const state = loadState();
-
-  // Позволяет переопределить конфиг из вне (для тестов и подстройки без правки файла):
+  // Позволяет переопределить конфиг извне (для тестов и подстройки без правки файла):
   // window.ZAN_AUTH_CONFIG = { backend: 'https://...', endpoints: {...} } до загрузки страницы.
   if (window.ZAN_AUTH_CONFIG && typeof window.ZAN_AUTH_CONFIG === 'object') {
-    if (window.ZAN_AUTH_CONFIG.backend) CONFIG.backend = window.ZAN_AUTH_CONFIG.backend;
+    if ('backend' in window.ZAN_AUTH_CONFIG) CONFIG.backend = String(window.ZAN_AUTH_CONFIG.backend || '');
     if (window.ZAN_AUTH_CONFIG.endpoints && typeof window.ZAN_AUTH_CONFIG.endpoints === 'object') {
       CONFIG.endpoints = Object.assign({}, CONFIG.endpoints, window.ZAN_AUTH_CONFIG.endpoints);
     }
+    if (window.ZAN_AUTH_CONFIG.sessionField) CONFIG.sessionField = window.ZAN_AUTH_CONFIG.sessionField;
   }
+
+  const STORE_KEY = 'zanai:auth';
+  const state = loadState();
+  const TOKEN_KEY = 'zancode.session';
 
   function loadState() {
     try {
@@ -69,11 +71,6 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
   }
 
-  function getPath(obj, path) {
-    if (!path) return undefined;
-    return String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
-  }
-
   const authUrl = () => String(CONFIG.backend || '').replace(/\/+$/, '');
 
   async function api(path, opts = {}) {
@@ -81,7 +78,8 @@
     if (!base) throw new Error('Auth: не задан адрес backend (js/auth.js → CONFIG.backend)');
     const url = base + path;
     const headers = { ...(opts.headers || {}) };
-    if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+    const tok = state.token || localStorage.getItem(TOKEN_KEY);
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
     if (opts.json !== false) headers['Content-Type'] = 'application/json';
     const res = await fetch(url, {
       method: opts.method || 'GET',
@@ -91,95 +89,88 @@
     let data = null;
     try { data = await res.json(); } catch (e) {}
     if (!res.ok) {
-      const msg = (data && (data.error || data.message)) || ('HTTP ' + res.status);
-      const e = new Error(msg); e.status = res.status; e.data = data;
+      const msg = (data && (data.detail || data.error || data.message)) || ('HTTP ' + res.status);
+      const e = new Error(typeof msg === 'string' ? msg : 'Auth error'); e.status = res.status; e.data = data;
       throw e;
     }
     return data;
   }
 
-  // Начало OAuth у выбранного провайдера: получаем URL и открываем его
-  async function authorize(provider) {
+  // Начало Google OAuth
+  async function authorizeGoogle() {
     const base = authUrl();
     if (!base) throw new Error('Auth: не задан адрес backend (js/auth.js → CONFIG.backend)');
-    // 1) пробуем через API (сервер вернёт url)
-    let url = '';
-    try {
-      const res = await fetch(base + CONFIG.endpoints.authorize, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider }) });
-      if (res.ok) {
-        const d = await res.json().catch(() => ({}));
-        url = (d && (d.url || d.authUrl || d.redirect)) || '';
-      }
-    } catch (e) {}
-    // 2) запасной вариант: прямой переход на сервер (GET) — сервер сам редиректит на Google/Telegram
-    if (!url) {
-      url = base + CONFIG.endpoints.authorize + '?provider=' + encodeURIComponent(provider);
+    // вариант через /web/ клиент: serverny возвращает url
+    if (CONFIG.googleViaRedirect) {
+      // получаем url через прямой fetch (на время, пока CORS не починен — просто откроем url)
+      let url = '';
+      try {
+        const r = await fetch(base + CONFIG.endpoints.googleStart, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: 'web' }) });
+        if (r.ok) { const d = await r.json().catch(() => ({})); url = (d && d.url) || ''; }
+      } catch (e) { /* CORS может блокировать — тогда пробуем полный редирект */ }
+      if (!url) url = base + CONFIG.endpoints.googleStart + '?client=web';
+      window.location.href = url;
+      return { opening: true, url };
     }
-    window.location.href = url;
-    return { opening: true, url };
+    // вариант через fetch-API (требует CORS)
+    const d = await api(CONFIG.endpoints.googleStart, { method: 'POST', body: { client: 'web' } });
+    if (d && d.url) { window.location.href = d.url; return { opening: true, url: d.url }; }
+    throw new Error('Auth: сервер не вернул url для Google');
   }
 
-  // Обработка возврата с Google/Telegram: достать code из query и обменять на токен
+  const authorizeTelegram = null; // бэкенд Telegram пока не поддерживает
+
+  // Обработка возврата с Google: достать ?session= из query и сохранить
   async function handleCallback() {
     const qs = new URLSearchParams(window.location.search);
-    const code = qs.get(CONFIG.codeField);
-    if (!code) return { handled: false };
-    // убираем параметр из адреса, чтобы не светить код
+    const session = qs.get(CONFIG.sessionField);
+    if (!session) return { handled: false };
+    localSetToken(session);
+    // убираем параметр из адреса
     if (window.history && window.history.replaceState) {
-      qs.delete(CONFIG.codeField);
+      qs.delete(CONFIG.sessionField);
       window.history.replaceState(null, '', window.location.pathname + (qs.toString() ? '?' + qs.toString() : '') + window.location.hash);
     }
-    if (!authUrl()) return { handled: true, error: 'Auth: не задан адрес backend (js/auth.js → CONFIG.backend)' };
     try {
-      const d = await api(CONFIG.endpoints.exchange, {
-        method: 'POST',
-        body: { [CONFIG.codeField]: code, provider: qs.get('provider') || '' }
-      });
-      const token = getPath(d, CONFIG.tokenPath);
-      let user = getPath(d, CONFIG.userPath) || (typeof d.user === 'string' ? { name: d.user } : null);
-      if (typeof user === 'string') user = null;
-      if (token) state.token = token;
-      if (user) state.user = user;
-      saveState();
+      const user = await api(CONFIG.endpoints.me, { method: 'GET' });
+      state.token = session; state.user = user; saveState();
       applyProfile();
-      return { handled: true, user: state.user };
+      return { handled: true, user };
     } catch (e) {
-      console.error('auth callback error:', e);
+      console.error('auth me error:', e);
       return { handled: true, error: e.message };
     }
   }
 
   async function refreshMe() {
-    const base = authUrl();
-    if (!base || !state.token || !CONFIG.endpoints.me) return null;
+    if (!state.token && !localStorage.getItem(TOKEN_KEY)) return null;
     try {
-      const d = await api(CONFIG.endpoints.me, { method: 'GET' });
-      state.user = getPath(d, CONFIG.meUserPath) || state.user;
-      saveState();
+      const user = await api(CONFIG.endpoints.me, { method: 'GET' });
+      state.token = state.token || localStorage.getItem(TOKEN_KEY); state.user = user; saveState();
       applyProfile();
-      return state.user;
+      return user;
     } catch (e) {
-      if (e.status === 401) { state.token = ''; state.user = null; saveState(); applyProfile(); }
+      if (e.status === 401) { state.token = ''; state.user = null; saveState(); }
       return null;
     }
   }
 
   async function logout() {
-    const base = authUrl();
-    const old = state.token;
-    if (base && old && CONFIG.endpoints.logout) {
-      try { await api(CONFIG.endpoints.logout, { method: 'POST', json: false, body: '' }); } catch (e) {}
-    }
+    try { if (authUrl()) await api(CONFIG.endpoints.logout, { method: 'POST', json: false, body: '' }); } catch (e) {}
     state.token = ''; state.user = null; saveState();
+    localStorage.removeItem(TOKEN_KEY);
     applyProfile();
     return {};
   }
 
+  function localGetToken() { return state.token || localStorage.getItem(TOKEN_KEY) || ''; }
+  function localSetToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+
   function applyProfile() {
     const user = state && state.user;
-    if (user && typeof user === 'object' && user.name) {
+    if (user && typeof user === 'object' && (user.name || user.email)) {
       const u = {
-        name: user.name || 'Профиль',
+        name: user.name || user.email || 'Профиль',
         email: user.email || (user.username ? '@' + user.username : 'Аккаунт'),
         avatar: user.avatar || user.picture || user.photo_url || '',
         provider: (user.provider || 'backend')
@@ -190,8 +181,6 @@
     }
   }
 
-  // Не переопределяем Z.setProfile из profile.js — используем его через обёртку,
-  // а себе сохраняем исходную реализацию до загрузки auth.js.
   const origSetProfile = typeof Z.setProfile === 'function' ? Z.setProfile : null;
   function setProfileSafe(user) {
     if (origSetProfile) origSetProfile(user);
@@ -203,18 +192,18 @@
   // ============================================================
   Z.auth = {
     config: CONFIG,
-    get session() { return { token: state.token, user: state.user }; },
-    get loggedIn() { return !!(state.token && state.user); },
-    authorize, handleCallback, refreshMe, logout,
-    authorizeGoogle: () => authorize('google'),
-    authorizeTelegram: () => authorize('telegram')
+    get session() { return { token: localGetToken(), user: state.user }; },
+    get loggedIn() { return !!(localGetToken() && state.user); },
+    authorize: authorizeGoogle,
+    authorizeGoogle, authorizeTelegram,
+    handleCallback, refreshMe, logout
   };
 
   // Обрабатываем возврат с OAuth сразу при загрузке
   if (document.readyState === 'complete') { Z.auth.handleCallback(); }
   else window.addEventListener('load', () => Z.auth.handleCallback());
 
-  // Если уже есть сохранённый профиль — показываем его в сайдбаре после загрузки
+  // Если уже есть профиль — показываем его в сайдбаре после загрузки
   window.addEventListener('load', () => {
     if (state && state.user && state.user.name) applyProfile();
   });
