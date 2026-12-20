@@ -44,8 +44,10 @@
   Z.fire = function (type, data) {
     const arr = listeners.get(type);
     if (!arr) return;
+    // как в нативном bridge: в событие всегда добавляется его тип (ev.type)
+    const payload = (data && typeof data === 'object') ? Object.assign({}, data, { type: data.type || type }) : data;
     for (const fn of arr.slice()) {
-      try { fn(data); } catch (e) { console.error('listener ' + type, e); }
+      try { fn(payload); } catch (e) { console.error('listener ' + type, e); }
     }
   };
 
@@ -316,14 +318,25 @@
   // ============================================================
   //  Чат: нестриминг и стриминг (+ отмена через AbortController)
   // ============================================================
-  async function chatRequest(payload, signal) {
-    const { providerId, model } = payload;
-    const provider = Z.providerById(providerId);
-    if (!provider) throw new Error('Провайдер не найден');
+  async function chatRequest(payload, signal, builtinEntry) {
+    const { providerId } = payload;
+    const entry = builtinEntry || null;
+    const provider = entry ? null : Z.providerById(providerId);
+    if (!entry && !provider) throw new Error('Провайдер не найден');
 
-    const key = await Z.getProviderKey(providerId);
-    const base = provider.baseUrl.replace(/\/+$/, '');
-    const type = provider.type || 'openai';
+    let key, base, type, model;
+    if (entry) {
+      // Встроенный провайдер: параметры берём из записи цепочки, напрямую (без релея)
+      key = entry.apiKey || '';
+      base = String(entry.baseUrl || '').replace(/\/+$/, '');
+      type = entry.type || 'openai';
+      model = entry.model;
+    } else {
+      key = await Z.getProviderKey(providerId);
+      base = provider.baseUrl.replace(/\/+$/, '');
+      type = provider.type || 'openai';
+      model = payload.model;
+    }
     const def = PROVIDER_DEFAULTS[type] || PROVIDER_DEFAULTS.openai;
     const s = Z.settings() || {};
     const temperature = Number.isFinite(Number(s.temperature)) ? Number(s.temperature) : 0.7;
@@ -382,7 +395,7 @@
       body = JSON.stringify({ model, messages: historyFinal, temperature, max_tokens: maxTokens, stream: true });
     }
 
-    const pr = applyRelay(url, headers);
+    const pr = entry ? { url, headers } : applyRelay(url, headers);
     const res = await fetch(pr.url, {
       method: 'POST',
       headers: pr.headers,
@@ -396,17 +409,19 @@
       if (res.status === 401 || res.status === 403) msg = 'Неверный API-ключ (401/403). Проверьте ключ провайдера в «Настройки → Провайдеры».';
       else if (res.status === 404 || res.status === 400) msg = 'Модель не найдена или адрес неверен (' + res.status + '). Проверьте модель и базовый URL.';
       else if (res.status === 429) msg = 'Превышен лимит запросов (429). Подождите или проверьте баланс API.';
-      throw new Error(msg);
+      else if (res.status === 402) msg = 'Закончился баланс или лимит API (402).';
+      const e = new Error(msg);
+      e.status = res.status; e.body = err || '';
+      throw e;
     }
     return res;
   }
 
-  async function* chatStream(payload, signal) {
-    const response = await chatRequest(payload, signal);
+  // Чтение SSE-потока ответа (общее для обычных и встроенных провайдеров)
+  async function* readSseStream(response) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -425,6 +440,58 @@
         }
       }
     }
+  }
+
+  async function* chatStream(payload, signal) {
+    const isBuiltin = payload.providerId === '__builtin__';
+    const builtin = isBuiltin && Z.builtin && Z.builtin.available() ? Z.builtin : null;
+    if (!builtin) {
+      const response = await chatRequest(payload, signal);
+      yield* readSseStream(response);
+      return;
+    }
+
+    // Встроенный провайдер: перебираем цепочку моделей, пока какая-нибудь не ответит
+    const entries = builtin.candidates(payload.model);
+    if (!entries.length) throw new Error('Встроенный провайдер не настроен');
+    let lastErr = null;
+    let announced = payload.model || '';
+    const notify = (info) => { if (typeof payload.__onSwitch === 'function') { try { payload.__onSwitch(info); } catch (e) {} } };
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (signal && signal.aborted) { const a = new Error('Генерация остановлена'); a.name = 'AbortError'; throw a; }
+      let yielded = false;
+      try {
+        const response = await chatRequest(payload, signal, entry);
+        for await (const chunk of readSseStream(response)) {
+          // некоторые шлюзы (OpenRouter и др.) отдают ошибку внутри 200-потока
+          if (!yielded && chunk && chunk.error) {
+            const em = (chunk.error && chunk.error.message) || (typeof chunk.error === 'string' ? chunk.error : 'Ошибка модели');
+            const er = new Error(em);
+            er.status = Number(chunk.error && chunk.error.code) || 0;
+            er.body = typeof chunk.error === 'string' ? chunk.error : JSON.stringify(chunk.error);
+            throw er;
+          }
+          yielded = true;
+          yield chunk;
+        }
+        builtin.reportSuccess(entry);
+        if (entry.model !== announced) notify({ from: announced, to: entry.model, toLabel: entry.label, failed: false, reason: '' });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        if (yielded) throw e; // ответ уже пошёл пользователю — пересесть на другую модель нельзя
+        lastErr = e;
+        const cls = builtin.reportFailure(entry, e);
+        const next = entries[i + 1] || null;
+        if (next) {
+          announced = next.model;
+          notify({ from: entry.model, fromLabel: entry.label, to: next.model, toLabel: next.label, failed: true, reason: cls.label, error: e.message || '' });
+        }
+      }
+    }
+    throw new Error('Все встроенные модели сейчас недоступны' + (lastErr ? ' (последняя ошибка: ' + lastErr.message + ')' : ''));
   }
 
   // ============================================================
@@ -494,13 +561,15 @@
         case 'chat.send': {
           const payload = params;
           if (!payload.providerId) {
-            const prof = (Z.state.providers || []).find(p => p.hasKey && !Z.isLocalUrl(p.baseUrl)) || Z.state.providers[0];
+            const readyProf = (Z.state.providers || []).find(p => p.hasKey || Z.isLocalUrl(p.baseUrl));
+            const prof = readyProf || ((Z.builtin && Z.builtin.available()) ? Z.builtin.provider() : (Z.state.providers || [])[0]);
             payload.providerId = prof ? prof.id : '';
           }
           if (!payload.model) {
             const prof = Z.providerById(payload.providerId);
             payload.model = payload.model || (prof ? prof.model || Z.providerModels(prof)[0] : '');
           }
+          if (payload.providerId === '__builtin__' && Z.builtin && Z.builtin.available() && !payload.model) payload.model = Z.builtin.currentModel();
           let sess = payload.sessionId ? Z.sessionById(payload.sessionId) : null;
           if (!sess) {
             sess = createSession({ providerId: payload.providerId, model: payload.model, mode: payload.mode });
@@ -527,8 +596,22 @@
             let assistantMsg = { role: 'assistant', content: '', reasoning: '', tool_calls: [], timestamp: Date.now() };
             let fullText = '', fullReasoning = '';
             let cancelled = false;
+            // Автопереключение встроенной модели: обновляем сессию и сообщаем интерфейсу
+            const onSwitch = (info) => {
+              if (!info || !info.to) return;
+              sess.providerId = '__builtin__';
+              sess.model = info.to;
+              const st = Z.state.settings || (Z.state.settings = {});
+              if (!st.activeProviderId || st.activeProviderId === '__builtin__' || !Z.providerById(st.activeProviderId)) st.activeProviderId = '__builtin__';
+              if (st.activeProviderId === '__builtin__') st.activeModel = info.to;
+              Z.fire('chat.model_switch', {
+                reqId, sessionId, from: info.from || '', fromLabel: info.fromLabel || info.from || '',
+                to: info.to, toLabel: info.toLabel || info.to, model: info.to,
+                failed: !!info.failed, reason: info.reason || '', error: info.error || ''
+              });
+            };
             try {
-              for await (const chunk of chatStream({ ...payload, sessionId, messages: history }, controller.signal)) {
+              for await (const chunk of chatStream({ ...payload, sessionId, messages: history, __onSwitch: onSwitch }, controller.signal)) {
                 const choice = (chunk.choices && chunk.choices[0]) || {};
                 const d = choice.delta || {};
                 if (typeof d.content === 'string' && d.content) {

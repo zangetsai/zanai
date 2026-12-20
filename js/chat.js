@@ -111,14 +111,22 @@
   //  Топбар: модель и режим
   // ============================================================
 
+  function builtinUsable() { return !!(Z.builtin && Z.builtin.available()); }
+
   function pickProviderModel(pid, preferred) {
+    // встроенный (скрытый) провайдер
+    if (pid === Z.BUILTIN_ID && builtinUsable()) return { providerId: Z.BUILTIN_ID, model: Z.builtin.currentModel() };
     let p = Z.providerById(pid);
     if (!p) {
       const provs = Z.state.providers || [];
       p = provs.find((x) => x.hasKey || Z.isLocalUrl(x.baseUrl)) || provs[0] || null;
       if (p) pid = p.id;
     }
-    if (!p) return { providerId: '', model: '' };
+    if (!p) return builtinUsable() ? { providerId: Z.BUILTIN_ID, model: Z.builtin.currentModel() } : { providerId: '', model: '' };
+    // если у пользователя нет готового провайдера — работаем через встроенный
+    if (builtinUsable() && pid !== Z.BUILTIN_ID && !(p.hasKey || Z.isLocalUrl(p.baseUrl))) {
+      return { providerId: Z.BUILTIN_ID, model: Z.builtin.currentModel() };
+    }
     const models = Z.providerModels(p);
     let m = preferred && models.includes(preferred) ? preferred : (preferred || '');
     if (!m || (!models.includes(m) && m !== p.model)) {
@@ -151,6 +159,11 @@
   function renderModelSelect() {
     const select = $('modelSelect');
     if (!select) return;
+    // встроенный провайдер скрыт из списка моделей: прячем весь селектор
+    const wrap = select.closest ? select.closest('.tb-select-wrap') : null;
+    const isBuiltin = sel.providerId === Z.BUILTIN_ID && builtinUsable();
+    if (wrap) wrap.style.display = isBuiltin ? 'none' : '';
+    if (isBuiltin) { select.innerHTML = ''; return; }
     const providers = Z.state.providers || [];
     let html = '';
     if (!providers.length) {
@@ -811,11 +824,15 @@
 
   function localAddMessage(sessionId, msg) {
     const s = Z.sessionById(sessionId);
-    if (!s) return;
+    if (!s || !msg) return;
     if (!Array.isArray(s.messages)) s.messages = [];
-    s.messages.push(msg);
+    // событие turn_end несёт то же сообщение, которое мост уже мог записать в сессию — не дублируем
+    const last = s.messages[s.messages.length - 1];
+    const dup = last && (last === msg || (last.role === msg.role && last.content === msg.content && last.timestamp === msg.timestamp));
     s.updatedAt = Date.now();
-    if (msg && msg.usage && typeof msg.usage === 'object') {
+    if (dup) return;
+    s.messages.push(msg);
+    if (msg.usage && typeof msg.usage === 'object') {
       if (!s.usage || typeof s.usage !== 'object') s.usage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
       s.usage.input_tokens = (Number(s.usage.input_tokens) || 0) + (Number(msg.usage.input_tokens) || 0);
       s.usage.output_tokens = (Number(s.usage.output_tokens) || 0) + (Number(msg.usage.output_tokens) || 0);
@@ -1026,7 +1043,9 @@
     const runExisting = currentId ? activeRunFor(currentId) : null;
     if (runExisting) return;
     if (!text && !images.length) return;
-    if (!(Z.state.providers || []).length) {
+    // встроенный провайдер доступен, даже если пользователь не добавил свой
+    if (!sel.providerId && builtinUsable()) { const r = pickProviderModel(Z.BUILTIN_ID); sel.providerId = r.providerId; sel.model = r.model; }
+    if (!(Z.state.providers || []).length && !builtinUsable()) {
       Z.toast('Сначала добавьте провайдера и API-ключ в настройках', 'warn');
       Z.openSettings('providers');
       return;
@@ -1062,7 +1081,13 @@
       Object.assign(sess, res.session || {});
     }
     if (!Array.isArray(sess.messages)) sess.messages = [];
-    if (res.userMessage) sess.messages.push(res.userMessage);
+    if (res.userMessage) {
+      // мост уже мог добавить это сообщение в сессию — не дублируем
+      const last = sess.messages[sess.messages.length - 1];
+      if (!last || last.role !== 'user' || last.content !== res.userMessage.content || last.timestamp !== res.userMessage.timestamp) {
+        sess.messages.push(res.userMessage);
+      }
+    }
     if (res.session) {
       sel.providerId = res.session.providerId || sel.providerId;
       sel.model = res.session.model || sel.model;
@@ -1267,6 +1292,21 @@
       renderTopbar(); renderSessions();
       if (!currentId) renderWelcome();
       updateComposer();
+    });
+    // Автоматическое переключение встроенной модели (лимит, сбой и т.п.)
+    Z.on('chat.model_switch', (ev) => {
+      if (!ev || !ev.to) return;
+      const sess = Z.sessionById(ev.sessionId);
+      if (sess) { sess.providerId = Z.BUILTIN_ID; sess.model = ev.to; }
+      if (ev.sessionId === currentId || !currentId) {
+        if (sel.providerId === Z.BUILTIN_ID || !Z.providerById(sel.providerId)) { sel.providerId = Z.BUILTIN_ID; sel.model = ev.to; }
+        renderTopbar();
+        if (ev.failed) {
+          const from = ev.fromLabel || ev.from || 'модель';
+          const to = ev.toLabel || ev.to || 'запасная модель';
+          Z.toast('«' + from + '»: ' + (ev.reason || 'недоступна') + ' — подключена «' + to + '»', 'warn', 5000);
+        }
+      }
     });
     Z.on('plugin.welcome.updated', () => { if (!currentId) renderWelcome(); });
     Z.on('mcp.updated', () => { if (!currentId) renderWelcome(); });
