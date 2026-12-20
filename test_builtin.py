@@ -183,11 +183,11 @@ with sync_playwright() as p:
         if request.method == "OPTIONS":
             route.fulfill(status=204, headers=CORS)
             return
-        relay_seen.append({"url": request.url, "target": request.headers.get("x-target-host")})
+        relay_seen.append({"url": request.url, "target": request.headers.get("x-target-host"), "path": request.headers.get("x-target-path")})
         route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "text/event-stream"}), body=sse(["Через релей"]))
 
     ctx.route("https://relay.zanai.test/**", relay_handler)
-    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'k',model:'model-r',label:'Эр',relay:true}], {relayUrl:'https://relay.zanai.test'}); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
+    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'k',model:'model-r',label:'Эр',relay:true}], {relayUrl:'https://relay.zanai.test/api/relay'}); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
     page.wait_for_timeout(300)
     page.fill("#mhInput", "Через релей")
     page.press("#mhInput", "Enter")
@@ -195,8 +195,9 @@ with sync_playwright() as p:
         page.wait_for_function("() => document.getElementById('messages').innerText.includes('Через релей')", timeout=8000)
     except Exception as e:
         problems.append("ответ через релей не пришёл: " + str(e)[:200])
-    check(len(relay_seen) == 1 and relay_seen[0]["url"] == "https://relay.zanai.test/v1/chat/completions"
-          and relay_seen[0]["target"] == "integrate.api.nvidia.com", f"запрос через релей сформирован неверно: {relay_seen}")
+    check(len(relay_seen) == 1 and relay_seen[0]["url"] == "https://relay.zanai.test/api/relay"
+          and relay_seen[0]["target"] == "integrate.api.nvidia.com"
+          and relay_seen[0]["path"] == "/v1/chat/completions", f"запрос через релей сформирован неверно: {relay_seen}")
     # без relayUrl — понятное сообщение, а не молчаливый сбой
     page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'k',model:'model-r',label:'Эр',relay:true}], {relayUrl:''}); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
     page.wait_for_timeout(300)

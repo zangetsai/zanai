@@ -23,7 +23,7 @@ const RELAY_KEY = (typeof Deno !== "undefined" && Deno.env && Deno.env.get("RELA
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-relay-token",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-target-path, x-relay-token",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -46,6 +46,9 @@ Deno.serve(async (req) => {
   target = String(target).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
   if (!target || !/^[a-z0-9.-]+$/i.test(target)) return json({ ok: false, error: "Неверный X-Target-Host" }, 400);
 
+  // путь на целевом хосте: заголовок X-Target-Path (наш клиент) или путь самого запроса
+  const targetPath = req.headers.get("x-target-path") || (url.pathname + url.search);
+
   if (RELAY_KEY) {
     const got = req.headers.get("x-relay-token") || "";
     if (got !== RELAY_KEY) return json({ ok: false, error: "Неверный X-Relay-Token" }, 403);
@@ -54,7 +57,7 @@ Deno.serve(async (req) => {
   const headers = new Headers();
   for (const [k, v] of req.headers.entries()) {
     const key = k.toLowerCase();
-    if (["host", "origin", "referer", "x-target-host", "x-relay-token", "connection",
+    if (["host", "origin", "referer", "x-target-host", "x-target-path", "x-relay-token", "connection",
          "content-length", "accept-encoding", "transfer-encoding"].includes(key)) continue;
     headers.set(k, v);
   }
@@ -66,7 +69,7 @@ Deno.serve(async (req) => {
 
   let upstream;
   try {
-    upstream = await fetch("https://" + target + url.pathname + url.search, {
+    upstream = await fetch("https://" + target + targetPath, {
       method: req.method,
       headers,
       body,

@@ -409,11 +409,16 @@
         let u = null;
         try { u = new URL(url); } catch (e) { u = null; }
         if (u) {
-          const h = Object.assign({}, headers, { 'X-Target-Host': u.host });
+          // путь и query передаём заголовком, чтобы релей был обычной функцией без
+          // динамических маршрутов (Vercel и др. так надёжнее)
+          const h = Object.assign({}, headers, {
+            'X-Target-Host': u.host,
+            'X-Target-Path': u.pathname + u.search
+          });
           const token = Z.builtin.relayToken ? Z.builtin.relayToken() : '';
           if (token) h['X-Relay-Token'] = token;
           delete h['Origin'];
-          pr = { url: relayUrl + u.pathname + u.search, headers: h };
+          pr = { url: relayUrl, headers: h };
         } else {
           pr = { url, headers };
         }

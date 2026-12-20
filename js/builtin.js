@@ -38,7 +38,7 @@
     //   свой VPS/ПК:   worker/relay-node.mjs                  (Node.js 18+)
     // Cloudflare Worker и Deno Deploy из России могут быть недоступны.
     // Если пусто — берётся релей из «Настройки → Провайдеры».
-    relayUrl: '',
+    relayUrl: 'https://zanai-gold.vercel.app/api/relay',
     entries: [
       // --- NVIDIA (integrate.api.nvidia.com) — все рабочие чат-модели аккаунта ---
       // Прямых CORS-заголовков NVIDIA не отдаёт, поэтому relay: true (нужен relayUrl выше).

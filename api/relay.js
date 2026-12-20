@@ -5,16 +5,15 @@
  * напрямую — NVIDIA не отдаёт CORS-заголовки. Эта функция пересылает запрос
  * на NVIDIA и добавляет CORS. Потоковый ответ (SSE) проходит насквозь.
  *
- * Развёртывание (репозиторий уже содержит этот файл):
- *   1. Откройте https://vercel.com → Sign Up / Log In → Continue with GitHub.
- *   2. Add New… → Project → Import Git Repository → выберите zanai → Deploy.
- *   3. Получите адрес вида https://zanai-xxx.vercel.app — релей доступен по
- *      https://zanai-xxx.vercel.app/api/relay
- *      Вставьте этот адрес в js/builtin.js → CONFIG.relayUrl.
+ * Развёртывание (файл уже в репозитории):
+ *   1. vercel.com → Continue with GitHub → Add New… → Project → Import `zanai` → Deploy.
+ *   2. Релей будет по адресу https://<проект>.vercel.app/api/relay
+ *      Его нужно вписать в js/builtin.js → CONFIG.relayUrl.
  *
- * Запрос:   POST /api/relay/<path>   с заголовком X-Target-Host: <хост>
- *           (если X-Target-Host нет — идёт на integrate.api.nvidia.com).
- * Защита:   необязательная переменная окружения RELAY_KEY (заголовок X-Relay-Token).
+ * Запрос:  POST /api/relay
+ *          X-Target-Host: integrate.api.nvidia.com        (по умолчанию — он же)
+ *          X-Target-Path: /v1/chat/completions?query=…    (путь и query на целевом хосте)
+ * Защита:  необязательная переменная окружения RELAY_KEY (заголовок X-Relay-Token).
  */
 
 const DEFAULT_TARGET = "integrate.api.nvidia.com";
@@ -22,7 +21,7 @@ const DEFAULT_TARGET = "integrate.api.nvidia.com";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-relay-token",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-target-path, x-relay-token",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -37,14 +36,21 @@ async function handle(request) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
   const url = new URL(request.url);
-  // отрезаем префикс функции: /api/relay
-  let path = url.pathname.replace(/^\/api\/relay/i, "");
-  if (!path.startsWith("/")) path = "/" + path;
-  if (path === "/" || path === "/health") return json({ ok: true, service: "zanai-relay" });
 
   let target = request.headers.get("x-target-host") || url.searchParams.get("target") || DEFAULT_TARGET;
   target = String(target).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
   if (!target || !/^[a-z0-9.-]+$/i.test(target)) return json({ ok: false, error: "Неверный X-Target-Host" }, 400);
+
+  // путь на целевом хосте: из заголовка (наш клиент) либо из URL после /api/relay
+  let path = request.headers.get("x-target-path") || "";
+  if (!path) {
+    path = url.pathname.replace(/^\/api\/relay/i, "");
+    if (!path.startsWith("/")) path = "/" + path;
+    path += url.search;
+  }
+  if (path === "/" || path === "/health" || path === "") {
+    return json({ ok: true, service: "zanai-relay" });
+  }
 
   const wantKey = (typeof process !== "undefined" && process.env && process.env.RELAY_KEY) || "";
   if (wantKey) {
@@ -55,11 +61,9 @@ async function handle(request) {
   const headers = new Headers();
   for (const [k, v] of request.headers.entries()) {
     const key = k.toLowerCase();
-    if (["host", "origin", "referer", "x-target-host", "x-relay-token", "connection",
+    if (["host", "origin", "referer", "x-target-host", "x-target-path", "x-relay-token", "connection",
          "content-length", "accept-encoding", "transfer-encoding",
-         "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip",
-         "x-vercel-forwarded-for", "x-vercel-id", "x-vercel-proxy-signature",
-         "x-vercel-proxied-for"].includes(key)) continue;
+         "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"].includes(key)) continue;
     if (key.startsWith("x-vercel-")) continue;
     headers.set(k, v);
   }
@@ -71,7 +75,7 @@ async function handle(request) {
 
   let upstream;
   try {
-    upstream = await fetch("https://" + target + path + url.search, {
+    upstream = await fetch("https://" + target + path, {
       method: request.method,
       headers,
       body,

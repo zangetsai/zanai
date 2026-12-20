@@ -23,7 +23,7 @@ const DEFAULT_TARGET = "integrate.api.nvidia.com";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-relay-token",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key, anthropic-version, x-target-host, x-target-path, x-relay-token",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -42,12 +42,13 @@ const server = http.createServer(async (req, res) => {
   let target = String(req.headers["x-target-host"] || url.searchParams.get("target") || DEFAULT_TARGET)
     .replace(/^https?:\/\//i, "").replace(/\/+$/, "");
   if (!target || !/^[a-z0-9.-]+$/i.test(target)) { json(res, { ok: false, error: "Неверный X-Target-Host" }, 400); return; }
+  const targetPath = String(req.headers["x-target-path"] || (url.pathname + url.search));
   if (RELAY_KEY && String(req.headers["x-relay-token"] || "") !== RELAY_KEY) { json(res, { ok: false, error: "Неверный X-Relay-Token" }, 403); return; }
 
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const key = k.toLowerCase();
-    if (["host", "origin", "referer", "x-target-host", "x-relay-token", "connection",
+    if (["host", "origin", "referer", "x-target-host", "x-target-path", "x-relay-token", "connection",
          "content-length", "accept-encoding", "transfer-encoding"].includes(key)) continue;
     if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
   }
@@ -61,7 +62,7 @@ const server = http.createServer(async (req, res) => {
 
   let upstream;
   try {
-    upstream = await fetch("https://" + target + url.pathname + url.search, { method: req.method, headers, body, redirect: "follow" });
+    upstream = await fetch("https://" + target + targetPath, { method: req.method, headers, body, redirect: "follow" });
   } catch (e) {
     json(res, { ok: false, error: "upstream error: " + String(e && e.message || e) }, 502);
     return;
