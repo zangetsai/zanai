@@ -33,9 +33,11 @@
     enabled: true,
     name: 'ZanAi',
     // CORS-релей для провайдеров, которые не отдают CORS-заголовки (например, NVIDIA).
-    // Укажите URL своего релея: Deno Deploy (worker/relay-deno.js, работает в России)
-    // или Node.js-сервер (worker/relay-node.mjs). Cloudflare Worker в России может
-    // быть недоступен. Если пусто — берётся релей из «Настройки → Провайдеры».
+    // Укажите URL своего релея. Варианты (работают из России):
+    //   Vercel:        https://<проект>.vercel.app/api/relay  (функция api/relay/[...path].js уже в репозитории)
+    //   свой VPS/ПК:   worker/relay-node.mjs                  (Node.js 18+)
+    // Cloudflare Worker и Deno Deploy из России могут быть недоступны.
+    // Если пусто — берётся релей из «Настройки → Провайдеры».
     relayUrl: '',
     entries: [
       // --- NVIDIA (integrate.api.nvidia.com) — все рабочие чат-модели аккаунта ---

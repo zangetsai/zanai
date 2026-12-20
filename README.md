@@ -57,9 +57,10 @@ entries: [
 - «Остывшая» модель временно исключается из перебора (до следующей полуночи для суточных лимитов, на 90 секунд для rate-limit, на сутки для неверного ключа) — состояние хранится в `localStorage` (`zanai:builtin_state`), так что после перезагрузки страницы выбор сохраняется.
 - Можно указать несколько ключей одного провайдера: `keys: ['sk-…', 'sk-…']` — каждый ключ станет отдельной попыткой.
 - **CORS и релей:** OpenRouter, DeepSeek, Mistral отдают CORS-заголовки и работают из браузера напрямую. А вот NVIDIA (`integrate.api.nvidia.com`) CORS не отдаёт, поэтому для её моделей в записи стоит `relay: true`, а в `CONFIG.relayUrl` (или в «Настройки → Провайдеры → Облачный релей») нужно указать адрес своего CORS-релея. Варианты:
-  - **Deno Deploy (рекомендуется для России):** `worker/relay-deno.js` — dash.deno.com → вход через GitHub → New Project → Playground (или Deploy from GitHub с entrypoint `worker/relay-deno.js`) → вставить код → Deploy → адрес `https://имя.deno.dev`.
+  - **Vercel (рекомендуется для России):** функция `api/relay/[...path].js` уже в репозитории. vercel.com → Continue with GitHub → Add New → Project → Import `zanai` → Deploy → релей по адресу `https://<проект>.vercel.app/api/relay` (его и впишите в `CONFIG.relayUrl`). Файл `vercel.json` задаёт лимит 60 с на функцию.
   - **Свой VPS / российский хостинг с Node.js 18+:** `node worker/relay-node.mjs` (порт и токен через `PORT` / `RELAY_KEY`), при необходимости HTTPS через nginx/caddy.
-  - **Cloudflare Worker:** `worker/relay-worker.js` (если Cloudflare доступен).
+  - **Cloudflare Worker:** `worker/relay-worker.js` (если Cloudflare доступен; в России workers.dev часто не открывается).
+  - Deno Deploy: `worker/relay-deno.js` (сервис может быть недоступен).
   Без релея встроенные модели NVIDIA из браузера не работают (появится понятное сообщение).
 - ⚠️ **Безопасность:** сайт на GitHub Pages публичный, поэтому ключи в `js/builtin.js` видны любому, кто откроет исходники (F12 → Sources). Это подходит для личного пользования или ключей с небольшим лимитом. Если ключи нужно реально спрятать — разместите их на своём прокси-сервере, а в `builtin.js` укажите только его `baseUrl` (без ключа).
 
