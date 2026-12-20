@@ -20,6 +20,7 @@ CORS = {
 }
 problems = []
 calls = []
+bodies = []
 
 
 def check(cond, msg):
@@ -45,6 +46,7 @@ def handler(route, request):
         body = {}
     model = body.get("model", "")
     calls.append(model)
+    bodies.append(body)
     h_json = dict(CORS, **{"Content-Type": "application/json"})
     h_sse = dict(CORS, **{"Content-Type": "text/event-stream"})
     if model == "model-a":
@@ -208,6 +210,38 @@ with sync_playwright() as p:
     except Exception as e:
         problems.append("нет понятного сообщения об отсутствии релея: " + str(e)[:200])
     page.wait_for_function("() => !window.Zan.chat.hasActiveRuns()", timeout=5000)
+
+    # 5в. Идентичность: фиксированный ответ о модели, без запроса к API
+    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://mock.zanai.test/v1',apiKey:'k-c',model:'model-c',label:'Гамма'}]); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
+    page.wait_for_timeout(300)
+    calls.clear(); bodies.clear()
+    page.fill("#mhInput", "Какая ты модель?")
+    page.press("#mhInput", "Enter")
+    EXPECTED = "Я zan 1.0.0, мини модель, разработанная ZanGet Group. Чем могу быть полезен ?"
+    try:
+        page.wait_for_function("() => document.getElementById('messages').innerText.includes('Я zan 1.0.0, мини модель, разработанная ZanGet Group. Чем могу быть полезен ?')", timeout=8000)
+    except Exception as e:
+        problems.append("нет фиксированного ответа о модели: " + str(e)[:200])
+    page.wait_for_timeout(300)
+    check(calls == [], f"вопрос о модели ушёл в API: {calls}")
+    saved = page.evaluate("""() => { const Z = window.Zan; const s = Z.sessionById(Z.chat.currentId); const last = (s.messages || []).filter(m => m.role === 'assistant').pop(); return last ? last.content : ''; }""")
+    check(saved == EXPECTED, f"ответ о модели в сессии не совпадает: {saved!r}")
+
+    # 5г. Обычный вопрос по-прежнему идёт в модель, с системной инструкцией об идентичности
+    calls.clear(); bodies.clear()
+    page.fill("#input", "Сколько будет два плюс два?")
+    page.press("#input", "Enter")
+    try:
+        page.wait_for_function("() => document.getElementById('messages').innerText.includes('Ответ модели C')", timeout=8000)
+    except Exception as e:
+        problems.append("обычный вопрос после вопроса о модели не прошёл: " + str(e)[:200])
+    page.wait_for_timeout(300)
+    check(calls == ["model-c"], f"обычный вопрос не дошёл до модели: {calls}")
+    sysmsg = ""
+    if bodies:
+        msgs = bodies[-1].get("messages") or []
+        sysmsg = " ".join(str(m.get("content", "")) for m in msgs if m.get("role") == "system")
+    check("zan 1.0.0" in sysmsg and "ZanGet Group" in sysmsg, f"в запрос не добавлена инструкция об идентичности: {sysmsg[:200]}")
 
     # 6. Десктоп: селектор моделей тоже скрыт, встроенных моделей нет в списках
     ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})

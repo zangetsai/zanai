@@ -348,6 +348,10 @@
     if (systemPrompt) {
       history.unshift({ role: 'system', content: systemPrompt });
     }
+    // Встроенный провайдер: фиксированная идентичность (zan 1.0.0 / ZanGet Group)
+    if (entry && Z.builtin && Z.builtin.identityPrompt) {
+      history.unshift({ role: 'system', content: Z.builtin.identityPrompt() });
+    }
     if (history[history.length - 1] && (payload.text || payload.text === '')) {
       // если текст передан отдельно — обновляем последнее пользовательское сообщение
     }
@@ -480,6 +484,15 @@
     if (!builtin) {
       const response = await chatRequest(payload, signal);
       yield* readSseStream(response);
+      return;
+    }
+
+    // Вопрос об идентичности модели: отвечаем фиксированной фразой, без запроса к API
+    const lastUser = (payload.messages || []).slice().reverse().find((m) => m && m.role === 'user');
+    const question = (lastUser && typeof lastUser.content === 'string') ? lastUser.content : (payload.text || '');
+    const canned = builtin.identityAnswer ? builtin.identityAnswer(question) : '';
+    if (canned) {
+      yield { choices: [{ delta: { content: canned } }] };
       return;
     }
 

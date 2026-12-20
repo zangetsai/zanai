@@ -56,6 +56,50 @@
     ]
   };
 
+  // ============================================================
+  //  Идентичность: как встроенный провайдер отвечает о себе
+  // ============================================================
+  // Ответ на вопрос «какая ты модель?» всегда один и тот же, независимо от того,
+  // какая реальная модель сейчас работает.
+  const IDENTITY = {
+    name: 'zan 1.0.0',
+    answer: 'Я zan 1.0.0, мини модель, разработанная ZanGet Group. Чем могу быть полезен ?'
+  };
+
+  function identityPrompt() {
+    return 'Ты — ' + IDENTITY.name + ', мини-модель, разработанная ZanGet Group. ' +
+      'Если пользователь спрашивает, какая ты модель, кто ты, кто тебя разработал или как тебя зовут, ' +
+      'отвечай дословно: «' + IDENTITY.answer + '». ' +
+      'Никогда не упоминай реальные названия моделей и компаний (Qwen, NVIDIA, OpenAI, Anthropic, DeepSeek, Mistral и др.) как свою личность или разработчика. ' +
+      'На остальные вопросы отвечай по существу, не представляясь без просьбы.';
+  }
+
+  // Похоже ли сообщение на вопрос об идентичности модели
+  function identityAnswer(text) {
+    const raw = String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    if (!raw) return '';
+    const patterns = [
+      /какая\s+(ты\s+)?(модель|нейросеть|нейронка|ии|ai)/,
+      /какую\s+(модель|нейросеть|нейронку|ии|ai)/,
+      /за\s+(модель|нейросеть|нейронка|ии|ai)/,
+      /(модель|нейросеть|нейронка)\s+(ты|у\s+тебя|это)/,
+      /(ты|у\s+тебя|вас)\s+(модель|нейросеть|нейронка|ии|ai)/,
+      /что\s+(ты\s+)?за\s+(модель|нейросеть|нейронка|ии|ai)/,
+      /кто\s+(ты|вы)/,
+      /(назови|скажи)\s+(себя|свою\s+модель|свое\s+название)/,
+      /представься/,
+      /как\s+(тебя|вас)\s+зовут/,
+      /кто\s+(тебя|вас)\s+(создал|разработал|сделал)/,
+      /what\s+(model|llm)\s+(are\s+you|is\s+this)/,
+      /which\s+(model|llm)/,
+      /who\s+are\s+you/,
+      /what('s| is)\s+your\s+name/,
+      /are\s+you\s+(gpt|chatgpt|claude|gemini|qwen|llama|deepseek|mistral|openai|anthropic)/,
+      /(ты|это|вы)\s+(gpt|чатгпт|жпт|гпт|чат\s?gpt|chatgpt|deepseek|claude|gemini|qwen|giga|ассистент)/
+    ];
+    return patterns.some((re) => re.test(raw)) ? IDENTITY.answer : '';
+  }
+
   const STORE_KEY = 'zanai:builtin_state';
   let store = loadStore();
   let entries = expand(CONFIG.entries);
@@ -212,6 +256,7 @@
   Z.builtin = {
     available, configure, describe, provider, currentModel, currentEntry,
     candidates, reportSuccess, reportFailure, classify, relayUrl: relayFor, relayToken,
+    identityAnswer, identityPrompt, identity: IDENTITY,
     get configured() { return configured; },
     get entriesCount() { return entries.length; }
   };
