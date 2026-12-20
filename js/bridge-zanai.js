@@ -326,7 +326,7 @@
 
     let key, base, type, model;
     if (entry) {
-      // Встроенный провайдер: параметры берём из записи цепочки, напрямую (без релея)
+      // Встроенный провайдер: параметры берём из записи цепочки
       key = entry.apiKey || '';
       base = String(entry.baseUrl || '').replace(/\/+$/, '');
       type = entry.type || 'openai';
@@ -395,7 +395,34 @@
       body = JSON.stringify({ model, messages: historyFinal, temperature, max_tokens: maxTokens, stream: true });
     }
 
-    const pr = entry ? { url, headers } : applyRelay(url, headers);
+    let pr;
+    if (entry) {
+      // Встроенная запись: напрямую, если у провайдера есть CORS, либо через релей
+      let relayUrl = '';
+      if (entry.relay && Z.builtin && Z.builtin.relayUrl) relayUrl = Z.builtin.relayUrl(entry);
+      if (entry.relay) {
+        if (!relayUrl) {
+          const e = new Error('Для встроенной модели нужен CORS-релей: укажите relayUrl в js/builtin.js (см. worker/relay-worker.js) или в «Настройки → Провайдеры → Облачный релей»');
+          e.status = 0; e.body = 'relay missing';
+          throw e;
+        }
+        let u = null;
+        try { u = new URL(url); } catch (e) { u = null; }
+        if (u) {
+          const h = Object.assign({}, headers, { 'X-Target-Host': u.host });
+          const token = Z.builtin.relayToken ? Z.builtin.relayToken() : '';
+          if (token) h['X-Relay-Token'] = token;
+          delete h['Origin'];
+          pr = { url: relayUrl + u.pathname + u.search, headers: h };
+        } else {
+          pr = { url, headers };
+        }
+      } else {
+        pr = { url, headers };
+      }
+    } else {
+      pr = applyRelay(url, headers);
+    }
     const res = await fetch(pr.url, {
       method: 'POST',
       headers: pr.headers,

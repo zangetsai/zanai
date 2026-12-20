@@ -81,7 +81,9 @@ with sync_playwright() as p:
     page.goto(URL, wait_until="networkidle")
     page.wait_for_timeout(900)
 
-    # 1. До настройки встроенного провайдера — как раньше: баннер настройки виден
+    # 1. Если встроенный провайдер не настроен — как раньше: баннер настройки виден
+    page.evaluate("() => { window.Zan.builtin.configure([]); window.Zan.chat.refreshAll(); }")
+    page.wait_for_timeout(300)
     had_banner = page.evaluate("!!document.querySelector('#welcome .setup-banner')")
     check(had_banner, "без встроенного провайдера пропал баннер настройки")
 
@@ -173,6 +175,38 @@ with sync_playwright() as p:
     check(calls == ["model-x", "model-y"], f"при отказе перебраны не все модели: {calls}")
     t = page.evaluate("""() => { const Z = window.Zan; const s = Z.sessionById(Z.chat.currentId); return { run: Z.chat.hasActiveRuns(), stop: document.getElementById('btnSend').classList.contains('stop') }; }""")
     check(not t["run"] and not t["stop"], f"после ошибки остался активный запуск: {t}")
+
+    # 5б. Релей: запись с relay:true идёт через CONFIG.relayUrl с X-Target-Host, без релея — понятная ошибка
+    relay_seen = []
+
+    def relay_handler(route, request):
+        if request.method == "OPTIONS":
+            route.fulfill(status=204, headers=CORS)
+            return
+        relay_seen.append({"url": request.url, "target": request.headers.get("x-target-host")})
+        route.fulfill(status=200, headers=dict(CORS, **{"Content-Type": "text/event-stream"}), body=sse(["Через релей"]))
+
+    ctx.route("https://relay.zanai.test/**", relay_handler)
+    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'k',model:'model-r',label:'Эр',relay:true}], {relayUrl:'https://relay.zanai.test'}); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
+    page.wait_for_timeout(300)
+    page.fill("#mhInput", "Через релей")
+    page.press("#mhInput", "Enter")
+    try:
+        page.wait_for_function("() => document.getElementById('messages').innerText.includes('Через релей')", timeout=8000)
+    except Exception as e:
+        problems.append("ответ через релей не пришёл: " + str(e)[:200])
+    check(len(relay_seen) == 1 and relay_seen[0]["url"] == "https://relay.zanai.test/v1/chat/completions"
+          and relay_seen[0]["target"] == "integrate.api.nvidia.com", f"запрос через релей сформирован неверно: {relay_seen}")
+    # без relayUrl — понятное сообщение, а не молчаливый сбой
+    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'k',model:'model-r',label:'Эр',relay:true}], {relayUrl:''}); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
+    page.wait_for_timeout(300)
+    page.fill("#mhInput", "Без релея")
+    page.press("#mhInput", "Enter")
+    try:
+        page.wait_for_function("() => document.getElementById('messages').innerText.includes('CORS-релей')", timeout=8000)
+    except Exception as e:
+        problems.append("нет понятного сообщения об отсутствии релея: " + str(e)[:200])
+    page.wait_for_function("() => !window.Zan.chat.hasActiveRuns()", timeout=5000)
 
     # 6. Десктоп: селектор моделей тоже скрыт, встроенных моделей нет в списках
     ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})

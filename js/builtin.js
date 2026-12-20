@@ -32,7 +32,21 @@
   const CONFIG = {
     enabled: true,
     name: 'ZanAi',
+    // CORS-релей для провайдеров, которые не отдают CORS-заголовки (например, NVIDIA).
+    // Укажите URL своего релея (см. worker/relay-worker.js), иначе запросы из браузера
+    // к таким моделям блокируются. Если пусто — берётся релей из «Настройки → Провайдеры».
+    relayUrl: '',
     entries: [
+      // --- NVIDIA (integrate.api.nvidia.com) — все рабочие чат-модели аккаунта ---
+      // Прямых CORS-заголовков NVIDIA не отдаёт, поэтому relay: true (нужен relayUrl выше).
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', label: 'Nemotron 3.5 Super VL', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', label: 'Nemotron Nano Omni', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'poolside/laguna-xs-2.1', label: 'Laguna XS 2.1', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'thinkingmachines/inkling-2-mini', label: 'Inkling 2 Mini', relay: true },
+      { type: 'openai', baseUrl: 'https://integrate.api.nvidia.com/v1', apiKey: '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', model: 'thinkingmachines/inkling-2-small', label: 'Inkling 2 Small', relay: true }
+      // Другие провайдеры с CORS (релей не нужен):
       // { type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-…', model: 'deepseek/deepseek-chat-v3.1:free', label: 'DeepSeek' },
       // { type: 'openai', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-…', model: 'deepseek-chat', label: 'DeepSeek Chat' },
       // { type: 'openai', baseUrl: 'https://api.mistral.ai/v1', apiKey: '…', model: 'mistral-small-latest', label: 'Mistral Small' },
@@ -78,6 +92,7 @@
         out.push({
           key: hash(type + '|' + baseUrl + '|' + model + '|' + apiKey),
           type, baseUrl, apiKey, model,
+          relay: !!e.relay, relayUrl: e.relayUrl || '',
           label: labelBase + (keys.length > 1 ? ' #' + (ki + 1) : ''),
           provider: e.provider || CONFIG.name || 'ZanAi',
           index: out.length
@@ -164,9 +179,19 @@
     entries = expand(list || []);
     configured = true;
     if (opts && opts.name) CONFIG.name = opts.name;
+    if (opts && 'relayUrl' in opts) CONFIG.relayUrl = opts.relayUrl || '';
     store = { cool: {} };
     saveStore();
     return describe();
+  }
+
+  // URL CORS-релея для записи (свой у записи → CONFIG.relayUrl → релей из настроек)
+  function relayFor(e) {
+    const u = (e && e.relayUrl) || CONFIG.relayUrl || (Z.settings && Z.settings().relayUrl) || '';
+    return String(u).trim().replace(/\/+$/, '');
+  }
+  function relayToken() {
+    return String(CONFIG.relayToken || (Z.settings && Z.settings().relayToken) || '').trim();
   }
 
   // Описание без секретов (для отладки/тестов)
@@ -175,14 +200,15 @@
     return {
       available: available(),
       active: cur ? cur.model : '',
-      entries: entries.map((e) => ({ label: e.label, model: e.model, provider: e.provider, coolUntil: coolUntil(e) }))
+      relayUrl: String(CONFIG.relayUrl || ''),
+      entries: entries.map((e) => ({ label: e.label, model: e.model, provider: e.provider, relay: e.relay, coolUntil: coolUntil(e) }))
     };
   }
 
   Z.BUILTIN_ID = BUILTIN_ID;
   Z.builtin = {
     available, configure, describe, provider, currentModel, currentEntry,
-    candidates, reportSuccess, reportFailure, classify,
+    candidates, reportSuccess, reportFailure, classify, relayUrl: relayFor, relayToken,
     get configured() { return configured; },
     get entriesCount() { return entries.length; }
   };
