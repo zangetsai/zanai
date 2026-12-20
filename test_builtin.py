@@ -13,6 +13,7 @@ URL = "http://127.0.0.1:8123/index.html"
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
       "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
 MOCK = "https://mock.zanai.test/v1/chat/completions"
+AUTHSRV = "https://mockauth.zanai.test"
 CORS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -55,6 +56,14 @@ def handler(route, request):
         route.fulfill(status=402, headers=h_json, body=json.dumps({"error": {"message": "Insufficient balance"}}))
     elif model == "model-c":
         route.fulfill(status=200, headers=h_sse, body=sse(["Ответ ", "модели ", "C"]))
+    elif model == "model-rz":
+        out = ""
+        for t in ["рассуждение ", "долгое ", "мышление"]:
+            out += "data: " + json.dumps({"choices": [{"delta": {"reasoning_content": t}}]}, ensure_ascii=False) + "\n\n"
+        out += "data: " + json.dumps({"choices": [{"delta": {"content": "Итоговый "}}]}, ensure_ascii=False) + "\n\n"
+        out += "data: " + json.dumps({"choices": [{"delta": {"content": "ответ"}}]}, ensure_ascii=False) + "\n\n"
+        out += "data: [DONE]\n\n"
+        route.fulfill(status=200, headers=h_sse, body=out)
     elif model == "model-x":
         route.fulfill(status=503, headers=h_json, body=json.dumps({"error": {"message": "Service temporarily unavailable"}}))
     elif model == "model-y":
@@ -78,10 +87,22 @@ with sync_playwright() as p:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, user_agent=UA,
                               device_scale_factor=2, is_mobile=True, has_touch=True)
     ctx.route(MOCK, handler)
+
+    # Мок-авторизация: вход выполнен (иначе доступ к чату блокируется без входа)
+    def auth_handler(route, request):
+        if request.url.startswith(AUTHSRV + "/api/auth/me"):
+            route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+                          body=json.dumps({"name": "Тест", "email": "t@test.com", "provider": "google"}))
+            return
+        route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"}, body="{}")
+    ctx.route(AUTHSRV + "/**", auth_handler)
+    ctx.add_init_script("window.ZAN_AUTH_CONFIG = { backend: '" + AUTHSRV + "' }")
+
     page = ctx.new_page()
     page.on("pageerror", lambda e: problems.append("PAGEERROR: " + str(e)))
-    page.goto(URL, wait_until="networkidle")
+    page.goto(URL + "?session=mocktok123", wait_until="networkidle")
     page.wait_for_timeout(900)
+    check(page.evaluate("window.Zan.auth.loggedIn"), "тест не вошёл через ?session= (доступ к чату блокируется)")
 
     # 1. Если встроенный провайдер не настроен — как раньше: баннер настройки виден
     page.evaluate("() => { window.Zan.builtin.configure([]); window.Zan.chat.refreshAll(); }")
@@ -95,7 +116,10 @@ with sync_playwright() as p:
         const d = Z.builtin.configure(list);
         Z.chat.refreshAll();
         window.__sw = [];
+        window.__toasts = [];
         Z.on('chat.model_switch', (e) => window.__sw.push(e));
+        const origToast = Z.toast;
+        Z.toast = function(msg) { window.__toasts.push(String(msg)); return origToast.apply(this, arguments); };
         return d;
     }""", CHAIN_A)
     page.wait_for_timeout(350)
@@ -143,6 +167,9 @@ with sync_playwright() as p:
     check(len(sw) == 2 and sw[0]["from"] == "model-a" and sw[0]["to"] == "model-b" and sw[0]["failed"]
           and sw[1]["from"] == "model-b" and sw[1]["to"] == "model-c" and sw[1]["failed"], f"события переключения: {sw}")
     check(sw and "лимит" in sw[0]["reason"], f"причина переключения A→B не про лимит: {sw}")
+    toasts = page.evaluate("window.__toasts || []")
+    model_toasts = [t for t in toasts if ("модели" in t and ("подключена" in t or "недоступна" in t or "лимит" in t))]
+    check(not model_toasts, f"всё ещё показывается уведомление о смене модели: {model_toasts}")
     sess_model = page.evaluate("""() => { const Z = window.Zan; const id = Z.chat.currentId; const s = Z.sessionById(id); return { model: s && s.model, provider: s && s.providerId, selHidden: document.querySelector('#modelSelect').closest('.tb-select-wrap').style.display === 'none' }; }""")
     check(sess_model["model"] == "model-c" and sess_model["provider"] == "__builtin__", f"сессия не переключилась на model-c: {sess_model}")
     cnt = page.evaluate("({users: document.querySelectorAll('#messages .msg.user').length, assts: document.querySelectorAll('#messages .msg.assistant').length, sess: (window.Zan.sessionById(window.Zan.chat.currentId).messages || []).length})")
@@ -243,12 +270,30 @@ with sync_playwright() as p:
         sysmsg = " ".join(str(m.get("content", "")) for m in msgs if m.get("role") == "system")
     check("zan 1.0.0" in sysmsg and "ZanGet Group" in sysmsg, f"в запрос не добавлена инструкция об идентичности: {sysmsg[:200]}")
 
+    # 5д. Размышления модели (reasoning) не отображаются — только итоговый текст
+    page.evaluate("""() => { const Z = window.Zan; Z.builtin.configure([{type:'openai',baseUrl:'https://mock.zanai.test/v1',apiKey:'k-rz',model:'model-rz',label:'Рассуждающая'}]); Z.chat.newChat(true); Z.chat.refreshAll(); }""")
+    page.wait_for_timeout(300)
+    calls.clear()
+    page.fill("#mhInput", "Подумай")
+    page.press("#mhInput", "Enter")
+    try:
+        page.wait_for_function("() => document.getElementById('messages').innerText.includes('Итоговый ответ')", timeout=8000)
+    except Exception as e:
+        problems.append("не дождались итогового ответа: " + str(e)[:200])
+    page.wait_for_timeout(400)
+    page.wait_for_function("() => !window.Zan.chat.hasActiveRuns()", timeout=5000)
+    msgs = page.evaluate("document.getElementById('messages').innerText")
+    check("Размышления модели" not in msgs, "вкладка «Размышления модели» всё ещё отображается")
+    check("Итоговый ответ" in msgs and "рассуждение долгое мышление" not in msgs, "reasoning-текст протёк в ответ")
+
     # 6. Десктоп: селектор моделей тоже скрыт, встроенных моделей нет в списках
     ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})
     ctx2.route(MOCK, handler)
+    ctx2.route(AUTHSRV + "/**", auth_handler)
+    ctx2.add_init_script("window.ZAN_AUTH_CONFIG = { backend: '" + AUTHSRV + "' }")
     p2 = ctx2.new_page()
     p2.on("pageerror", lambda e: problems.append("DESKTOP PAGEERROR: " + str(e)))
-    p2.goto(URL, wait_until="networkidle")
+    p2.goto(URL + "?session=mocktok123", wait_until="networkidle")
     p2.wait_for_timeout(800)
     d2 = p2.evaluate("""(list) => { const Z = window.Zan; Z.builtin.configure(list); Z.chat.refreshAll(); const wrap = document.querySelector('#modelSelect').closest('.tb-select-wrap'); return { hidden: wrap.style.display === 'none', options: document.querySelectorAll('#modelSelect option').length, meta: (document.getElementById('chatMeta') || {}).textContent || '' }; }""", CHAIN_A)
     check(d2["hidden"] and d2["options"] == 0, f"на десктопе селектор моделей не скрыт: {d2}")

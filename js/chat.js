@@ -536,6 +536,13 @@
         e.preventDefault();
         const t = String(mhInput.value || '').trim();
         if (!t) { mhInput.focus(); return; }
+        // Доступ к ИИ только после авторизации
+        if (Z.auth && !Z.auth.loggedIn && Z.auth.config && Z.auth.config.backend) {
+          mhInput.value = t;
+          Z.toast('Войдите в аккаунт, чтобы пользоваться чатом', 'warn', 4000);
+          if (typeof Z.openProfile === 'function') Z.openProfile();
+          return;
+        }
         mhInput.value = '';
         sendFromHome(t);
       });
@@ -600,9 +607,6 @@
     const div = document.createElement('div');
     div.className = 'msg assistant';
     let body = '<div class="msg-role">ZanAi</div>';
-    if (m.reasoning) {
-      body += '<details class="reasoning"><summary>Размышления модели</summary><div class="reason-body"><div class="md">' + Z.renderMarkdown(m.reasoning) + '</div></div></details>';
-    }
     if (m.content) body += '<div class="md">' + Z.renderMarkdown(m.content) + '</div>';
     if (m.cancelled) body += '<div class="cancel-note">— ответ остановлен пользователем</div>';
     if (Array.isArray(m.tool_calls)) {
@@ -720,10 +724,10 @@
     el.className = 'msg assistant live-msg';
     el.innerHTML = '<div class="avatar"><img src="img/logo.svg" alt=""></div><div class="body">' +
       '<div class="msg-role">ZanAi <em>' + esc(MODE_LABEL[run.mode] || 'агент') + '</em></div>' +
-      '<div class="live-reasoning"></div><div class="md live-md"></div></div>';
+      '<div class="md live-md"></div></div>';
     $('messages').appendChild(el);
     run.assistantEl = el;
-    run.reasoningEl = el.querySelector('.live-reasoning');
+    run.reasoningEl = null;
     run.mdEl = el.querySelector('.live-md');
     return el;
   }
@@ -732,15 +736,10 @@
     if (!isCurrent(run)) return;
     const session = Z.sessionById(run.sessionId);
     if (session && session.id !== currentId) return;
-    const needBubble = !!(run.text || run.reasoning);
+    const needBubble = !!run.text;
     if (!needBubble) return;
     ensureLiveBubble(run);
     if (!run.assistantEl) return;
-    if (run.reasoningEl) {
-      if (run.reasoning) {
-        run.reasoningEl.innerHTML = '<details class="reasoning" open><summary>Размышления модели</summary><div class="reason-body"><div class="md">' + Z.renderMarkdown(run.reasoning) + '</div></div></details>';
-      } else run.reasoningEl.innerHTML = '';
-    }
     if (run.mdEl) {
       run.mdEl.innerHTML = run.text ? Z.renderMarkdown(run.text) + '<span class="live-cursor"></span>' : '';
     }
@@ -756,11 +755,10 @@
     clearThinking(run);
     const el = run.assistantEl;
     if (el && el.isConnected) {
-      if (!run.text && !run.reasoning) {
+      if (!run.text) {
         el.remove();
       } else {
         let body = '<div class="msg-role">ZanAi <em>' + esc(MODE_LABEL[run.mode] || 'агент') + '</em></div>';
-        if (run.reasoning) body += '<details class="reasoning"><summary>Размышления модели</summary><div class="reason-body"><div class="md">' + Z.renderMarkdown(run.reasoning) + '</div></div></details>';
         if (run.text) body += '<div class="md">' + Z.renderMarkdown(run.text) + '</div>';
         if (cancelled) body += '<div class="cancel-note">— ответ остановлен пользователем</div>';
         el.classList.remove('live-msg');
@@ -1043,6 +1041,14 @@
     const runExisting = currentId ? activeRunFor(currentId) : null;
     if (runExisting) return;
     if (!text && !images.length) return;
+
+    // Доступ к ИИ только после авторизации (вход через Google/Telegram/email)
+    if (Z.auth && !Z.auth.loggedIn && Z.auth.config && Z.auth.config.backend) {
+      input.value = text;
+      Z.toast('Войдите в аккаунт, чтобы пользоваться чатом', 'warn', 4000);
+      if (typeof Z.openProfile === 'function') Z.openProfile();
+      return;
+    }
     // встроенный провайдер доступен, даже если пользователь не добавил свой
     if (!sel.providerId && builtinUsable()) { const r = pickProviderModel(Z.BUILTIN_ID); sel.providerId = r.providerId; sel.model = r.model; }
     if (!(Z.state.providers || []).length && !builtinUsable()) {
@@ -1301,11 +1307,6 @@
       if (ev.sessionId === currentId || !currentId) {
         if (sel.providerId === Z.BUILTIN_ID || !Z.providerById(sel.providerId)) { sel.providerId = Z.BUILTIN_ID; sel.model = ev.to; }
         renderTopbar();
-        if (ev.failed) {
-          const from = ev.fromLabel || ev.from || 'модель';
-          const to = ev.toLabel || ev.to || 'запасная модель';
-          Z.toast('«' + from + '»: ' + (ev.reason || 'недоступна') + ' — подключена «' + to + '»', 'warn', 5000);
-        }
       }
     });
     Z.on('plugin.welcome.updated', () => { if (!currentId) renderWelcome(); });
