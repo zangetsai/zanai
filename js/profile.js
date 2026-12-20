@@ -1161,11 +1161,35 @@
     const body = $('profileBody');
     if (!body) return;
     const profile = Z.profile || {};
+    const auth = (Z.auth && (Z.auth.loggedIn || (Z.auth.config && Z.auth.config.backend))) || false;
+    const hasBackend = !!(Z.auth && Z.auth.config && Z.auth.config.backend);
     body.innerHTML =
       '<div class="profile-view">' +
-      '<div class="pf-head"><div class="pf-brand">' + Z.icon('shield') + '</div>' +
+      '<div class="pf-head"><div class="pf-brand">' + (profile.avatar ? '<img class="pf-avatar" src="' + esc(profile.avatar) + '" alt="">' : Z.icon('shield')) + '</div>' +
       '<div class="pf-head-text"><h2>' + esc(profile.name || 'ZanAi') + '</h2>' +
       '<p>' + esc(profile.email || 'Локальное хранилище · браузер') + '</p></div></div>' +
+
+      // ---- Вход через Google / Telegram ----
+      (hasBackend ? (
+        '<h4 class="sec-sub">Вход и регистрация</h4>' +
+        '<div class="card" style="padding:1rem">' +
+        (Z.auth && Z.auth.loggedIn ? (
+          '<div class="card-head"><div class="card-main"><div class="card-title">Вы вошли как ' + esc((Z.auth.session.user.name) || 'пользователь') + '</div>' +
+          '<p class="card-desc">Аккаунт привязан к ' + esc((Z.auth.session.user.provider || 'сервис')) + '.</p>' +
+          '</div><div class="card-actions"><button class="btn sm" id="authLogout">' + Z.icon('x') + ' Выйти</button></div></div>'
+        ) : (
+          '<p class="card-desc">Войдите через Google или Telegram, чтобы привязать профиль к аккаунту.</p>' +
+          '<div class="row-actions" style="flex-wrap:wrap">' +
+          '<button class="btn" id="authGoogle">' + (BRAND_SVG.google || '') + ' <span>Google</span></button>' +
+          '<button class="btn" id="authTelegram">' + (BRAND_SVG.telegram || '') + ' <span>Telegram</span></button>' +
+          '</div>'
+        )) + '</div>'
+      ) : (
+        '<div class="card" style="padding:1rem"><div class="card-main">' +
+        '<div class="card-title">Вход через Google / Telegram</div>' +
+        '<p class="card-desc">Скоро: подключите адрес вашего backend в js/auth.js → CONFIG.backend, чтобы включить вход.</p>' +
+        '</div></div>'
+      )) +
 
       '<div class="card" style="padding:1rem"><div class="card-head"><div class="card-ico">' + Z.icon('shield') + '</div><div class="card-main">' +
       '<div class="card-title">Приватность ' + (Z.profile ? '<span class="chip ok"><i></i>локально</span>' : '') + '</div>' +
@@ -1205,6 +1229,12 @@
     };
     const desktopBtn = body.querySelector('#pfDesktop');
     if (desktopBtn) desktopBtn.onclick = () => Z.openSite(Z.SITE);
+    const g = body.querySelector('#authGoogle');
+    if (g && Z.auth) g.onclick = () => Z.auth.authorizeGoogle();
+    const tg = body.querySelector('#authTelegram');
+    if (tg && Z.auth) tg.onclick = () => Z.auth.authorizeTelegram();
+    const lo = body.querySelector('#authLogout');
+    if (lo && Z.auth) lo.onclick = () => Z.auth.logout().then(() => renderWebProfile()).catch(() => {});
   }
 
   Z.setProfile = function (user) {
@@ -1217,7 +1247,10 @@
     if (!modal) return;
     const isWeb = !!(Z.info && Z.info.platform === 'web');
     if (isWeb) {
-      Z.setProfile({ name: 'ZanAi', email: 'Локальное хранилище · браузер · шифрование AES-GCM', provider: 'local' });
+      // Сохраняем профиль вошедшего пользователя (Google/Telegram), иначе — локальный
+      if (!Z.profile || Z.profile.provider === 'local') {
+        Z.setProfile({ name: 'ZanAi', email: 'Локальное хранилище · браузер · шифрование AES-GCM', provider: 'local' });
+      }
       modal.hidden = false;
       renderWebProfile();
       return;

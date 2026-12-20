@@ -5,8 +5,7 @@
  * Version: bump after changing cached files.
  */
 
-const CACHE_NAME = 'zanai-v1.3.5';
-// Относительные пути — работают и в корне, и в подпапке (напр. GitHub Pages /zanai/)
+const CACHE_NAME = 'zanai-v1.4.0';// Относительные пути — работают и в корне, и в подпапке (напр. GitHub Pages /zanai/)
 const STATIC_ASSETS = [
   'index.html',
   'manifest.json',
@@ -20,6 +19,7 @@ const STATIC_ASSETS = [
   'js/markdown.js',
   'js/state.js',
   'js/profile.js',
+  'js/auth.js',
   'js/plugins.js',
   'js/providers.js',
   'js/builtin.js',
